@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 from trainingsplan.ingest.importer import apply_load
 from trainingsplan.storage.db import get_sessionmaker, init_db
-from trainingsplan.storage.models import Activity
+from trainingsplan.storage.models import Activity, AthleteProfile, BodyMeasurement
 
 
 def main(years: int = 4, seed: int = 7) -> None:
@@ -23,6 +23,21 @@ def main(years: int = 4, seed: int = 7) -> None:
     count = 0
     with get_sessionmaker()() as db:
         db.query(Activity).delete()
+        db.query(BodyMeasurement).delete()
+        db.merge(
+            AthleteProfile(id=1, birth_date=datetime(1972, 4, 12).date(), sex="m", height_cm=182)
+        )
+        for i, weeks in enumerate(range(26, -1, -3)):
+            db.add(
+                BodyMeasurement(
+                    day=(today - timedelta(weeks=weeks)).date(),
+                    weight_kg=round(79.5 - i * 0.25 + rnd.uniform(-0.4, 0.4), 1),
+                    waist_cm=round(90 - i * 0.3, 1) if i % 3 == 0 else None,
+                    rest_hr_bpm=rnd.randint(46, 52),
+                    systolic_mmhg=rnd.randint(118, 132),
+                    diastolic_mmhg=rnd.randint(72, 82),
+                )
+            )
         while day <= today:
             season = 0.6 + 0.4 * (1 if 3 <= day.month <= 9 else 0.3)
             ftp = 235 + int(30 * (day - (today - timedelta(days=365 * years))).days / (365 * years))
@@ -94,6 +109,10 @@ def main(years: int = 4, seed: int = 7) -> None:
                     avg_hr_bpm=rnd.uniform(118, 135) if ebike else 120 + 45 * intensity,
                     file_ftp_w=ftp // 5 * 5,
                     file_lthr_bpm=165,
+                    file_weight_kg=None if ebike else 80.0,
+                    best_5min_w=None
+                    if ebike
+                    else round(ftp * rnd.uniform(1.0, 1.08 + 0.12 * intensity), 1),
                     content_hash=hashlib.sha256(f"demo{count}".encode()).hexdigest(),
                 )
                 apply_load(db, activity)

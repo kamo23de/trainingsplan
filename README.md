@@ -66,6 +66,8 @@ uv run ruff check .
 - **Start** (`/`): Auswahl zwischen Rückblick und Planung mit den wichtigsten Eckdaten
 - **Rückblick** (`/rueckblick`): Dashboard der Trainingshistorie
 - **Planung** (`/planung`): Events, verfügbare Zeit, Prognose und Kalender
+- **Fitnessalter** (`/fitness`): geschätzte VO2max, Fitnessalter, Messwerte (Gewicht, Taille,
+  Ruhepuls, Blutdruck)
 
 ## Trainingsplanung
 
@@ -135,6 +137,30 @@ Zum Ausprobieren ohne echte Daten gibt es Demo-Daten in einem eigenen Ordner:
 ```sh
 TP_DATA_DIR=./demo-data uv run python scripts/seed_demo.py
 TP_DATA_DIR=./demo-data uv run trainingsplan serve
+```
+
+## Fitnessalter
+
+Die Seite `/fitness` schätzt die VO2max auf zwei Wegen und rechnet sie in ein Fitnessalter um:
+das Alter, in dem der Durchschnitt der HUNT-Referenzgruppe (Loe et al., PLoS One 2013) diese
+VO2max hat.
+
+- **Aus der Leistung:** beste mittlere 5-Minuten-Leistung der letzten 90 Tage (ohne eBike),
+  VO2max ≈ 10,8 × W/kg + 7 (ACSM). Gewicht aus den eigenen Messungen, sonst aus dem
+  Garmin-Profil in der FIT-Datei.
+- **HUNT-Modell ohne Belastungstest** (Nes et al., Med Sci Sports Exerc 2011): Alter,
+  Taillenumfang, Ruhepuls und ein Aktivitätsindex (0–15), der aus den Aktivitäten der letzten
+  12 Wochen abgeleitet wird.
+
+Einmalig Geburtsdatum und Geschlecht im Profil eintragen; Gewicht, Taille, Ruhepuls und
+Blutdruck regelmäßig als Messung. Der Blutdruck wird über 30 Tage gemittelt und nach den
+Kategorien der ESC-Leitlinie 2024 eingeordnet (Orientierung, keine Diagnose).
+
+Für bereits importierte Aktivitäten die 5-Minuten-Leistung und das Gewicht einmalig aus den
+abgelegten FIT-Dateien nachlesen (neue Importe bekommen beides automatisch):
+
+```sh
+uv run trainingsplan fitness-backfill
 ```
 
 ## Hintergrunddienste (macOS)

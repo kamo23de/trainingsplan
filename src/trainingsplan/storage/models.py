@@ -78,6 +78,9 @@ class Activity(Base):
     file_ftp_w: Mapped[int | None] = mapped_column(Integer)
     file_lthr_bpm: Mapped[int | None] = mapped_column(Integer)
     device_tss: Mapped[float | None] = mapped_column(Float)  # vom Gerät berechnet, zum Vergleich
+    # Profilwerte aus der Datei (user_profile) und beste 5-Minuten-Leistung (für VO2max)
+    file_weight_kg: Mapped[float | None] = mapped_column(Float)
+    best_5min_w: Mapped[float | None] = mapped_column(Float)
 
     raw_file: Mapped[str | None] = mapped_column(Text)  # Pfad relativ zu data_dir
     content_hash: Mapped[str] = mapped_column(String(64), unique=True)  # SHA-256 der FIT-Datei
@@ -188,6 +191,36 @@ class PlanCompliance(Base):
     # Zuordnung unklar: Nutzer soll bestätigen; Kandidaten als JSON
     needs_confirmation: Mapped[bool | None] = mapped_column(default=False)
     candidates: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AthleteProfile(Base):
+    """Stammdaten für das Fitnessalter (eine Zeile, id = 1)."""
+
+    __tablename__ = "athlete_profile"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    sex: Mapped[str | None] = mapped_column(String(1))  # "m" oder "f"
+    height_cm: Mapped[float | None] = mapped_column(Float)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class BodyMeasurement(Base):
+    """Manuell erfasste Messwerte eines Tages. Leere Felder bedeuten „nicht gemessen“."""
+
+    __tablename__ = "body_measurement"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True, unique=True)
+    weight_kg: Mapped[float | None] = mapped_column(Float)
+    waist_cm: Mapped[float | None] = mapped_column(Float)
+    rest_hr_bpm: Mapped[int | None] = mapped_column(Integer)
+    systolic_mmhg: Mapped[int | None] = mapped_column(Integer)
+    diastolic_mmhg: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
