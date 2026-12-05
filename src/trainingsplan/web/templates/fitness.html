@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Fitnessalter · Trainingsplan{% endblock %}
+{% block content %}
+<div id="setup" class="card setup" hidden>
+  <h2>Zuerst ein paar Angaben</h2>
+  <p class="sub">Für das Fitnessalter werden Geburtsdatum und Geschlecht gebraucht – die
+    Referenzwerte sind nach Alter und Geschlecht getrennt. <a href="#profile-form">Zum Profil ↓</a></p>
+</div>
+
+<section class="tiles" id="tiles"></section>
+
+<section class="grid">
+  <article class="card wide">
+    <h2>VO2max im Altersvergleich <button class="info-btn" data-info="fa_reference" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Referenz: gesunde Frauen bzw. Männer der HUNT-Studie (Norwegen). Band: 10.–90. Perzentil, Linie: Durchschnitt.
+      Die gestrichelte Linie führt von deinem Wert (ml/kg/min) zum Fitnessalter.</p>
+    <div class="chart tall" id="chart-reference"></div>
+  </article>
+
+  <article class="card wide">
+    <h2>Fitnessalter im Verlauf <button class="info-btn" data-info="fa_history" aria-label="Erklärung">i</button></h2>
+    <p class="sub">In Jahren, monatsweise; Leistung: beste 5 Minuten der jeweils letzten 90 Tage</p>
+    <div class="chart" id="chart-age"></div>
+    <h2>VO2max im Verlauf</h2>
+    <p class="sub">Geschätzte VO2max in ml/kg/min und der Durchschnitt Gleichaltriger</p>
+    <div class="chart mid" id="chart-vo2"></div>
+  </article>
+
+  <article class="card">
+    <h2>Aus der Leistung <button class="info-btn" data-info="fa_power" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Beste 5-Minuten-Leistung der letzten 90 Tage, bezogen aufs Körpergewicht</p>
+    <dl class="facts" id="facts-power"></dl>
+  </article>
+
+  <article class="card">
+    <h2>HUNT-Modell ohne Belastungstest <button class="info-btn" data-info="fa_hunt" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Alter, Taillenumfang, Ruhepuls und Aktivitätsindex (Nes et al. 2011)</p>
+    <dl class="facts" id="facts-hunt"></dl>
+  </article>
+
+  <article class="card">
+    <h2>Profil <button class="info-btn" data-info="fa_profile" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Einmalig eintragen</p>
+    <form id="profile-form" class="stack-form">
+      <div class="form-row">
+        <label>Geburtsdatum <input type="date" name="birth_date" required></label>
+        <label>Geschlecht
+          <select name="sex" required>
+            <option value="">bitte wählen</option>
+            <option value="m">männlich</option>
+            <option value="f">weiblich</option>
+          </select>
+        </label>
+        <label>Größe (cm) <input type="number" name="height_cm" min="100" max="230" step="1"></label>
+      </div>
+      <p class="form-error" id="profile-error" hidden></p>
+      <div class="form-actions"><button class="btn primary" type="submit">Speichern</button>
+        <span class="muted" id="profile-saved" hidden>gespeichert</span></div>
+    </form>
+  </article>
+
+  <article class="card">
+    <h2>Messung eintragen <button class="info-btn" data-info="fa_measure" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Leere Felder bleiben unverändert. Pro Tag ein Eintrag; spätere Eingaben am selben Tag ergänzen ihn.</p>
+    <form id="measure-form" class="stack-form">
+      <div class="form-row">
+        <label>Datum <input type="date" name="day" required></label>
+        <label>Gewicht (kg) <input type="number" name="weight_kg" min="30" max="250" step="0.1"></label>
+        <label>Taille (cm) <input type="number" name="waist_cm" min="40" max="200" step="0.5"></label>
+        <label>Ruhepuls (/min) <input type="number" name="rest_hr_bpm" min="25" max="120" step="1"></label>
+      </div>
+      <div class="form-row">
+        <label>Blutdruck oben (mmHg) <input type="number" name="systolic_mmhg" min="70" max="250" step="1"></label>
+        <label>Blutdruck unten (mmHg) <input type="number" name="diastolic_mmhg" min="40" max="150" step="1"></label>
+        <label class="span-2">Notiz <input type="text" name="note" maxlength="500"></label>
+      </div>
+      <p class="form-error" id="measure-error" hidden></p>
+      <div class="form-actions"><button class="btn primary" type="submit">Eintragen</button></div>
+    </form>
+  </article>
+
+  <article class="card wide">
+    <h2>Messwerte im Verlauf <button class="info-btn" data-info="fa_bp" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Eigene Einträge. Blutdruck: oberer und unterer Wert</p>
+    <div class="multiples">
+      <div><h3>Gewicht (kg)</h3><div class="chart xs" id="chart-weight"></div></div>
+      <div><h3>Taillenumfang (cm)</h3><div class="chart xs" id="chart-waist"></div></div>
+      <div><h3>Ruhepuls (/min)</h3><div class="chart xs" id="chart-rhr"></div></div>
+      <div><h3>Blutdruck (mmHg)</h3><div class="chart xs" id="chart-bp"></div></div>
+    </div>
+    <details class="measure-list">
+      <summary>Alle Einträge als Tabelle</summary>
+      <div class="table-wrap"><table id="table-measures"></table></div>
+    </details>
+  </article>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('fitness.js') }}"></script>
+{% endblock %}

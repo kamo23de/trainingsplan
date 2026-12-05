@@ -2,8 +2,8 @@
 {% block title %}Trainingsplan{% endblock %}
 {% block content %}
 <section class="start">
-  <p class="lead">Wähle, ob du auf dein bisheriges Training zurückblicken oder die kommenden
-    Wochen planen möchtest.</p>
+  <p class="lead">Auf das bisherige Training zurückblicken, die kommenden Wochen planen oder
+    nachsehen, wie fit du im Vergleich zu Gleichaltrigen bist.</p>
   <div class="start-grid">
     <a class="start-card" href="/rueckblick">
       <span class="start-kicker">Rückblick</span>
@@ -27,6 +27,17 @@
         <div><dt>Zuordnungen offen</dt><dd>–</dd></div>
       </dl>
       <span class="start-go">Zur Planung →</span>
+    </a>
+    <a class="start-card" href="/fitness">
+      <span class="start-kicker">Gesundheit</span>
+      <h2>Fitnessalter</h2>
+      <p>Geschätzte VO2max im Vergleich zu Gleichaltrigen, dazu Gewicht, Taille, Ruhepuls und Blutdruck.</p>
+      <dl class="start-facts" id="facts-fitness">
+        <div><dt>Fitnessalter (Leistung)</dt><dd>–</dd></div>
+        <div><dt>Fitnessalter (HUNT)</dt><dd>–</dd></div>
+        <div><dt>Letzte Messung</dt><dd>–</dd></div>
+      </dl>
+      <span class="start-go">Zum Fitnessalter →</span>
     </a>
   </div>
 </section>
@@ -58,6 +69,15 @@
       plan.context.plan_start > today ? "heute schon trainiert"
         : todays ? (todays.kind === "rest" ? "Ruhetag" : `${todays.title}, ${todays.hours.toLocaleString("de-DE")} h`) : "–",
       open.length ? `${open.length} – bitte bestätigen` : "keine",
+    ]);
+  } catch (e) { /* ignorieren */ }
+  try {
+    const f = await (await fetch("/api/fitness")).json();
+    const age = (est) => (est && est.fitness_age ? (est.fitness_age.below_min ? "≤ 20" : nf0.format(est.fitness_age.years)) + " Jahre" : "–");
+    set("facts-fitness", [
+      f.missing_profile.length ? "Profil fehlt" : age(f.power),
+      f.missing_profile.length ? "–" : age(f.hunt),
+      f.measurements.length ? fmt(f.measurements[0].day) : "noch keine",
     ]);
   } catch (e) { /* ignorieren */ }
 })();

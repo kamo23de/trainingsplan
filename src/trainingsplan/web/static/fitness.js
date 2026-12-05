@@ -1,0 +1,349 @@
+// Fitnessalter: lädt /api/fitness, zeichnet Kennzahlen, Diagramme, Formulare.
+(function () {
+  "use strict";
+
+  const css = TP.css;
+  const esc = TP.esc;
+  const nf0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+  const nf1 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const charts = {};
+  let data = null;
+
+  const fmtDate = (iso) => { const [y, m, d] = iso.slice(0, 10).split("-"); return `${d}.${m}.${y}`; };
+  const todayIso = () => new Date().toLocaleDateString("sv-SE");
+
+  function fmtAge(fa) {
+    if (!fa) return "–";
+    if (fa.below_min) return "≤ 20";
+    if (fa.above_max) return "≥ 90";
+    return nf0.format(fa.years);
+  }
+
+  function chart(id) {
+    const el = document.getElementById(id);
+    if (!charts[id]) charts[id] = echarts.init(el, null, { renderer: "svg" });
+    return charts[id];
+  }
+
+  function base() {
+    const text = css("--text-secondary");
+    const grid = css("--grid");
+    return {
+      animation: false,
+      textStyle: { fontFamily: getComputedStyle(document.body).fontFamily, color: text },
+      grid: { left: 8, right: 16, top: 30, bottom: 4, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "line", lineStyle: { color: css("--text-muted") } },
+        backgroundColor: css("--surface-1"), borderColor: css("--border"),
+        textStyle: { color: css("--text-primary"), fontSize: 12 },
+      },
+      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 10, itemHeight: 10, textStyle: { color: text } },
+      xAxis: { axisLine: { lineStyle: { color: grid } }, axisTick: { show: false }, axisLabel: { color: text } },
+      yAxis: { splitLine: { lineStyle: { color: grid } }, axisLabel: { color: text } },
+    };
+  }
+
+  // --- Kennzahlen ----------------------------------------------------------------
+
+  function tile(label, value, unit, sub, info, extra = "") {
+    return `<div class="tile">
+      <div class="label">${label} ${info ? TP.infoButton(info) : ""}</div>
+      <div class="value">${value}${unit ? `<span class="unit">${unit}</span>` : ""}${extra}</div>
+      ${sub ? `<div class="label">${sub}</div>` : ""}
+    </div>`;
+  }
+
+  function estimateTile(label, est, info, missingHint) {
+    if (!est || est.vo2max == null) {
+      return tile(label, "–", "", missingHint, info);
+    }
+    return tile(label, fmtAge(est.fitness_age), " Jahre",
+      `VO2max ${nf1.format(est.vo2max)} ml/kg/min · ${est.percentile}. Perzentil`, info);
+  }
+
+  function renderTiles() {
+    const t = [];
+    t.push(tile("Lebensalter", data.age != null ? nf1.format(data.age) : "–", data.age != null ? " Jahre" : "",
+      data.age == null ? "Geburtsdatum fehlt" : "", null));
+    const pHint = data.power && data.power.missing ? "Gewicht fehlt"
+      : "keine Leistungsdaten in den letzten 90 Tagen";
+    t.push(estimateTile("Fitnessalter (Leistung)", data.power, "fa_power", data.age == null ? "Profil fehlt" : pHint));
+    const hHint = data.hunt && data.hunt.missing && data.hunt.missing.length ? `fehlt: ${data.hunt.missing.join(", ")}` : "Profil fehlt";
+    t.push(estimateTile("Fitnessalter (HUNT)", data.hunt, "fa_hunt", hHint));
+
+    const bp = data.blood_pressure;
+    t.push(bp
+      ? tile(`Blutdruck Ø ${bp.days} Tage`, `${bp.systolic}/${bp.diastolic}`, " mmHg",
+          `${bp.count} Messung${bp.count === 1 ? "" : "en"}`, "fa_bp",
+          ` <span class="pill pill-${bp.status}">${esc(bp.category)}</span>`)
+      : tile("Blutdruck", "–", "", "keine Messung in 30 Tagen", "fa_bp"));
+
+    const rhr = data.hunt && data.hunt.inputs;
+    t.push(tile("Ruhepuls", rhr && rhr.rest_hr_bpm ? nf0.format(rhr.rest_hr_bpm) : "–", rhr && rhr.rest_hr_bpm ? " /min" : "",
+      rhr && rhr.rest_hr_date ? `am ${fmtDate(rhr.rest_hr_date)}` : "noch nicht eingetragen", null));
+    const w = data.weight;
+    t.push(tile("Gewicht", w.kg ? nf1.format(w.kg) : "–", w.kg ? " kg" : "",
+      w.kg ? `${w.source}, ${fmtDate(w.date)}${data.bmi ? ` · BMI ${nf1.format(data.bmi)}` : ""}` : "noch nicht eingetragen", null));
+    document.getElementById("tiles").innerHTML = t.join("");
+  }
+
+  // --- Details der beiden Schätzungen -------------------------------------------
+
+  function facts(rows) {
+    return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  }
+
+  function renderFacts() {
+    const p = data.power;
+    let html;
+    if (data.age == null) html = facts([["Hinweis", "Bitte zuerst das Profil ausfüllen."]]);
+    else if (!p) html = facts([["Hinweis", "In den letzten 90 Tagen keine Fahrt mit Leistungsmesser."]]);
+    else if (p.missing) html = facts([["Beste 5 min", `${nf0.format(p.best_5min_w)} W`], ["Hinweis", "Gewicht fehlt – bitte eine Messung eintragen."]]);
+    else {
+      html = facts([
+        ["Beste 5 Minuten", `${nf0.format(p.best_5min_w)} W · ${nf1.format(p.w_per_kg)} W/kg`],
+        ["Gefahren am", `<a href="#" data-activity="${p.activity_id}">${fmtDate(p.activity_date)} · ${esc(p.activity_name)}</a>`],
+        ["Gewicht", `${nf1.format(p.weight_kg)} kg (${esc(p.weight_source)}${p.weight_date ? ", " + fmtDate(p.weight_date) : ""})`],
+        ["VO2max", `10,8 × ${nf1.format(p.w_per_kg)} + 7 = <strong>${nf1.format(p.vo2max)}</strong> ml/kg/min`],
+        ["Ø Gleichaltrige", `${nf1.format(p.reference_mean)} ml/kg/min`],
+        ["Fitnessalter", `<strong>${fmtAge(p.fitness_age)} Jahre</strong>`],
+      ]);
+    }
+    document.getElementById("facts-power").innerHTML = html;
+
+    const h = data.hunt;
+    if (!h) {
+      document.getElementById("facts-hunt").innerHTML = facts([["Hinweis", "Bitte zuerst das Profil ausfüllen."]]);
+      return;
+    }
+    const i = h.inputs;
+    const pa = i.pa;
+    const rows = [
+      ["Taillenumfang", i.waist_cm ? `${nf1.format(i.waist_cm)} cm (${fmtDate(i.waist_date)})` : "<em>fehlt</em>"],
+      ["Ruhepuls", i.rest_hr_bpm ? `${nf0.format(i.rest_hr_bpm)} /min (${fmtDate(i.rest_hr_date)})` : "<em>fehlt</em>"],
+      [`Aktivitätsindex ${TP.infoButton("fa_pa")}`,
+        `${nf1.format(pa.value)} von 15 <span class="muted">(Häufigkeit ${nf1.format(pa.frequency)} × Intensität ${pa.intensity} × Dauer ${pa.duration.toLocaleString("de-DE")})</span>`],
+      ["Grundlage", `${nf1.format(pa.sessions_per_week)} Einheiten/Woche, typisch ${pa.median_minutes ?? "–"} min, ${nf1.format(pa.hard_per_week)} harte/Woche (letzte ${pa.weeks} Wochen)`],
+    ];
+    if (h.vo2max != null) {
+      rows.push(["VO2max", `<strong>${nf1.format(h.vo2max)}</strong> ml/kg/min`]);
+      rows.push(["Fitnessalter", `<strong>${fmtAge(h.fitness_age)} Jahre</strong>`]);
+    }
+    document.getElementById("facts-hunt").innerHTML = facts(rows);
+  }
+
+  // --- Diagramme ---------------------------------------------------------------
+
+  function renderReference() {
+    const ref = data.reference;
+    if (!ref) { chart("chart-reference").clear(); return; }
+    const b = base();
+    const muted = css("--text-muted");
+    // Band: Fläche bis zum 90. Perzentil, darunter bis zum 10. Perzentil mit der
+    // Kartenfarbe überdeckt (Stapeln funktioniert auf einer Zahlenachse nicht).
+    const series = [
+      { name: "10.–90. Perzentil", type: "line", data: ref.map((r) => [r.age, r.p90]), symbol: "none",
+        lineStyle: { opacity: 0 }, itemStyle: { color: muted }, areaStyle: { color: muted, opacity: 0.18 },
+        tooltip: { show: false }, silent: true, z: 1 },
+      { name: "p10", type: "line", data: ref.map((r) => [r.age, r.p10]), symbol: "none",
+        lineStyle: { opacity: 0 }, areaStyle: { color: css("--surface-1"), opacity: 1 },
+        tooltip: { show: false }, silent: true, z: 2 },
+      { name: "Durchschnitt", type: "line", data: ref.map((r) => [r.age, r.p50]), symbol: "none",
+        lineStyle: { width: 2, color: muted }, itemStyle: { color: muted }, z: 3 },
+    ];
+    const add = (est, name, slot) => {
+      if (!est || est.vo2max == null) return;
+      const color = css("--series-" + slot);
+      const fa = est.fitness_age.years;
+      series.push({
+        name, type: "line", data: [[data.age, est.vo2max], [fa, est.vo2max]], color,
+        lineStyle: { type: "dashed", width: 2, color }, symbolSize: [12, 8],
+        symbol: ["circle", "triangle"],
+        itemStyle: { color, borderColor: css("--surface-1"), borderWidth: 2 },
+        label: { show: true, position: "top", color: css("--text-primary"), fontSize: 11,
+          formatter: (p) => (p.dataIndex === 0 ? `${nf1.format(est.vo2max)}` : `Fitnessalter ${fmtAge(est.fitness_age)}`) },
+        z: 5,
+      });
+    };
+    add(data.power, "Aus der Leistung", 1);
+    add(data.hunt, "HUNT-Modell", 3);
+    chart("chart-reference").setOption({
+      ...b,
+      tooltip: { ...b.tooltip, trigger: "item",
+        formatter: (p) => p.seriesName === "Durchschnitt"
+          ? `${p.value[0]} Jahre: Ø ${nf1.format(p.value[1])} ml/kg/min`
+          : `${p.seriesName}: ${nf1.format(p.value[1])} ml/kg/min` },
+      legend: { ...b.legend, data: ["Durchschnitt", "10.–90. Perzentil", "Aus der Leistung", "HUNT-Modell"] },
+      xAxis: { ...b.xAxis, type: "value", min: 20, max: 90, splitLine: { show: false }, axisLabel: { ...b.xAxis.axisLabel, formatter: "{value} J." } },
+      yAxis: { ...b.yAxis, type: "value", min: (v) => Math.max(0, Math.floor(v.min / 5) * 5 - 5) },
+      series,
+    }, true);
+  }
+
+  function renderHistory() {
+    const h = data.history || [];
+    const b = base();
+    const muted = css("--text-muted");
+    const pts = (key) => h.map((r) => [r.date, r[key] ?? null]);
+    const line = (name, key, slot, extra = {}) => ({
+      name, type: "line", data: pts(key), showSymbol: false, connectNulls: false,
+      lineStyle: { width: 2, color: slot ? css("--series-" + slot) : muted }, itemStyle: { color: slot ? css("--series-" + slot) : muted }, ...extra,
+    });
+    const fmtTip = (unit) => (ps) => {
+      const head = fmtDate(ps[0].value[0]);
+      return [head, ...ps.filter((p) => p.value[1] != null).map((p) => `${p.marker}${p.seriesName}: ${nf1.format(p.value[1])} ${unit}`)].join("<br>");
+    };
+    chart("chart-age").setOption({
+      ...b, tooltip: { ...b.tooltip, formatter: fmtTip("Jahre") },
+      xAxis: { ...b.xAxis, type: "time" },
+      yAxis: { ...b.yAxis, type: "value", scale: true },
+      series: [
+        line("Lebensalter", "age", null, { lineStyle: { width: 2, type: "dashed", color: muted } }),
+        line("Fitnessalter (Leistung)", "power_fitness_age", 1),
+        line("Fitnessalter (HUNT)", "hunt_fitness_age", 3, { showSymbol: true, symbolSize: 8 }),
+      ],
+    }, true);
+    chart("chart-vo2").setOption({
+      ...b, tooltip: { ...b.tooltip, formatter: fmtTip("ml/kg/min") },
+      xAxis: { ...b.xAxis, type: "time" },
+      yAxis: { ...b.yAxis, type: "value", scale: true, splitNumber: 4 },
+      series: [
+        line("Ø Gleichaltrige", "reference", null, { lineStyle: { width: 2, type: "dashed", color: muted } }),
+        line("Aus der Leistung", "power_vo2max", 1),
+        line("HUNT-Modell", "hunt_vo2max", 3, { showSymbol: true, symbolSize: 8 }),
+      ],
+    }, true);
+  }
+
+  function renderMeasureCharts() {
+    const ms = [...data.measurements].reverse();
+    const b = base();
+    const small = (id, defs, unit) => {
+      const series = defs.map(([name, key, slot]) => ({
+        name, type: "line", data: ms.filter((m) => m[key] != null).map((m) => [m.day, m[key]]),
+        symbolSize: 8, lineStyle: { width: 2, color: css("--series-" + slot) },
+        itemStyle: { color: css("--series-" + slot), borderColor: css("--surface-1"), borderWidth: 2 },
+      }));
+      const empty = series.every((s) => !s.data.length);
+      chart(id).setOption({
+        ...b, grid: { ...b.grid, top: defs.length > 1 ? 26 : 10 },
+        legend: defs.length > 1 ? b.legend : { show: false },
+        tooltip: { ...b.tooltip, formatter: (ps) => [fmtDate(ps[0].value[0]),
+          ...ps.map((p) => `${defs.length > 1 ? p.marker + p.seriesName + ": " : ""}${p.value[1].toLocaleString("de-DE")} ${unit}`)].join("<br>") },
+        title: empty ? { text: "noch keine Werte", left: "center", top: "middle", textStyle: { color: css("--text-muted"), fontSize: 12, fontWeight: 400 } } : { show: false },
+        xAxis: { ...b.xAxis, type: "time", axisLabel: { ...b.xAxis.axisLabel, hideOverlap: true } },
+        yAxis: { ...b.yAxis, type: "value", scale: true, splitNumber: 3 },
+        series,
+      }, true);
+    };
+    small("chart-weight", [["Gewicht", "weight_kg", 1]], "kg");
+    small("chart-waist", [["Taille", "waist_cm", 1]], "cm");
+    small("chart-rhr", [["Ruhepuls", "rest_hr_bpm", 1]], "/min");
+    small("chart-bp", [["oben", "systolic_mmhg", 1], ["unten", "diastolic_mmhg", 2]], "mmHg");
+  }
+
+  function renderTable() {
+    const ms = data.measurements;
+    const cell = (v, d = 1) => (v == null ? "" : d ? nf1.format(v) : nf0.format(v));
+    document.getElementById("table-measures").innerHTML = ms.length
+      ? `<thead><tr><th>Datum</th><th class="num">Gewicht</th><th class="num">Taille</th><th class="num">Ruhepuls</th><th class="num">Blutdruck</th><th>Notiz</th><th></th></tr></thead>
+         <tbody>${ms.map((m) => `<tr>
+           <td>${fmtDate(m.day)}</td><td class="num">${cell(m.weight_kg)}</td><td class="num">${cell(m.waist_cm)}</td>
+           <td class="num">${cell(m.rest_hr_bpm, 0)}</td>
+           <td class="num">${m.systolic_mmhg ? `${m.systolic_mmhg}/${m.diastolic_mmhg}` : ""}</td>
+           <td>${esc(m.note || "")}</td>
+           <td><button class="btn danger small" data-delete="${m.id}" aria-label="Eintrag vom ${fmtDate(m.day)} löschen">Löschen</button></td>
+         </tr>`).join("")}</tbody>`
+      : `<tbody><tr><td class="muted">Noch keine Einträge.</td></tr></tbody>`;
+  }
+
+  function fillProfile() {
+    const f = document.getElementById("profile-form");
+    const p = data.profile;
+    f.birth_date.value = p.birth_date || "";
+    f.sex.value = p.sex || "";
+    f.height_cm.value = p.height_cm ?? "";
+    const setup = document.getElementById("setup");
+    setup.hidden = !data.missing_profile.length;
+  }
+
+  function render() {
+    renderTiles();
+    renderFacts();
+    renderReference();
+    renderHistory();
+    renderMeasureCharts();
+    renderTable();
+    fillProfile();
+  }
+
+  async function load() {
+    data = await (await fetch("/api/fitness")).json();
+    render();
+  }
+
+  // --- Formulare ----------------------------------------------------------------
+
+  async function send(url, method, body, errorEl) {
+    errorEl.hidden = true;
+    const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (res.ok) return true;
+    let msg = "Speichern fehlgeschlagen.";
+    try {
+      const d = await res.json();
+      msg = Array.isArray(d.detail) ? d.detail.map((x) => x.msg.replace(/^Value error, /, "")).join(" ") : d.detail || msg;
+    } catch { /* Standardtext */ }
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+    return false;
+  }
+
+  const num = (v) => (v === "" ? null : Number(String(v).replace(",", ".")));
+
+  document.getElementById("profile-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const ok = await send("/api/profile", "PUT", {
+      birth_date: f.birth_date.value || null, sex: f.sex.value || null, height_cm: num(f.height_cm.value),
+    }, document.getElementById("profile-error"));
+    if (ok) {
+      const saved = document.getElementById("profile-saved");
+      saved.hidden = false;
+      setTimeout(() => { saved.hidden = true; }, 2000);
+      load();
+    }
+  });
+
+  const mForm = document.getElementById("measure-form");
+  mForm.day.value = todayIso();
+  mForm.day.max = todayIso();
+  mForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const body = { day: f.day.value, note: f.note.value.trim() || null };
+    for (const k of ["weight_kg", "waist_cm", "rest_hr_bpm", "systolic_mmhg", "diastolic_mmhg"]) body[k] = num(f[k].value);
+    if (await send("/api/measurements", "POST", body, document.getElementById("measure-error"))) {
+      f.reset();
+      f.day.value = todayIso();
+      load();
+    }
+  });
+
+  document.getElementById("table-measures").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-delete]");
+    if (!btn) return;
+    if (!window.confirm("Diesen Eintrag löschen?")) return;
+    await fetch(`/api/measurements/${btn.dataset.delete}`, { method: "DELETE" });
+    load();
+  });
+
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-activity]");
+    if (a) e.preventDefault();
+  });
+
+  window.addEventListener("resize", () => Object.values(charts).forEach((c) => c.resize()));
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => data && render());
+  load();
+})();

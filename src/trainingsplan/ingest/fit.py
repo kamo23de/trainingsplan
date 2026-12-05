@@ -5,6 +5,8 @@ Genutzt wird das offizielle Garmin FIT SDK. Aus der Datei werden gelesen:
 - ``zones_target`` bzw. ``session.threshold_power``: FTP und Schwellenpuls, die zum
   Zeitpunkt der Aufzeichnung auf dem Gerät eingestellt waren
 - ``file_id`` / ``device_info``: Gerät
+- ``user_profile``: Gewicht laut Garmin-Profil zum Zeitpunkt der Aufzeichnung
+- ``record``: beste mittlere 5-Minuten-Leistung (Grundlage der VO2max-Schätzung)
 """
 
 from dataclasses import dataclass
@@ -39,6 +41,8 @@ class ParsedActivity:
     file_lthr_bpm: int | None
     device_tss: float | None
     device: str | None
+    weight_kg: float | None = None
+    best_5min_w: float | None = None
 
 
 def _str(value) -> str | None:
@@ -79,6 +83,9 @@ def parse_fit(data: bytes) -> ParsedActivity:
     file_id = (messages.get("file_id_mesgs") or [{}])[0]
     device = _str(file_id.get("garmin_product") or file_id.get("product_name"))
 
+    profile = (messages.get("user_profile_mesgs") or [{}])[0]
+    weight = _num(profile.get("weight"))
+
     work = _num(session.get("total_work"))
     return ParsedActivity(
         start_time=start_time,
@@ -98,7 +105,36 @@ def parse_fit(data: bytes) -> ParsedActivity:
         file_lthr_bpm=int(lthr) if isinstance(lthr, int | float) and lthr > 0 else None,
         device_tss=_num(session.get("training_stress_score")),
         device=device,
+        weight_kg=round(weight, 1) if weight and 30 <= weight <= 250 else None,
+        best_5min_w=best_mean_power(messages.get("record_mesgs") or [], 300),
     )
+
+
+def best_mean_power(records: list[dict], seconds: int) -> float | None:
+    """Höchste mittlere Leistung über ``seconds`` Sekunden (1-Sekunden-Raster).
+
+    Aufzeichnungslücken bis 10 s werden mit dem letzten Wert gefüllt, längere
+    Pausen zählen als 0 W – wie bei den Bestwerten in der Aktivitätsansicht.
+    """
+    points = [
+        (r["timestamp"], float(r["power"]))
+        for r in records
+        if isinstance(r.get("timestamp"), datetime) and isinstance(r.get("power"), int | float)
+    ]
+    if not points:
+        return None
+    import polars as pl
+
+    from trainingsplan.analytics.activity_detail import to_seconds
+
+    df = pl.DataFrame(
+        points, schema={"ts": pl.Datetime("us", "UTC"), "power": pl.Float64}, orient="row"
+    )
+    grid = to_seconds(df.sort("ts").unique("ts", keep="first", maintain_order=True))
+    if len(grid) < seconds:
+        return None
+    best = grid["power"].rolling_mean(window_size=seconds).max()
+    return round(best, 1) if best else None
 
 
 def _fmt(errors: list) -> str:

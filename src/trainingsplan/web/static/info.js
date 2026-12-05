@@ -347,4 +347,99 @@ window.TP_INFO = {
       <p>Eine direkte Übertragung in den Garmin-Connect-Kalender ist mit dem persönlichen
       API-Schlüssel nicht möglich – Garmin bietet das nur Firmenpartnern an.</p>`,
   },
+  fa_reference: {
+    title: "VO2max und Fitnessalter",
+    body: `<p>Die <strong>VO2max</strong> ist die größte Sauerstoffmenge, die der Körper pro
+      Minute aufnehmen kann, bezogen aufs Körpergewicht (ml/kg/min). Sie ist das gängigste
+      Maß für die Ausdauerleistungsfähigkeit und sinkt mit dem Alter.</p>
+      <p>Das <strong>Fitnessalter</strong> ist das Alter, in dem der Durchschnitt der
+      Referenzgruppe genau deine VO2max hat. Referenz sind rund 3800 gesunde Frauen und
+      Männer aus der norwegischen HUNT-Studie, gemessen auf dem Laufband
+      (Loe et al., PLoS One 2013). Die Werte liegen je Altersdekade vor; dazwischen wird
+      linear gerechnet.</p>
+      <p>Ein Fitnessalter von „≤ 20“ heißt: deine VO2max liegt über dem Durchschnitt der
+      jüngsten Gruppe. Genauer lässt sich das mit dieser Referenz nicht sagen.</p>
+      <p>Das <strong>Perzentil</strong> gibt an, wie viel Prozent der Gleichaltrigen in der
+      Referenz eine niedrigere VO2max haben.</p>`,
+  },
+  fa_history: {
+    title: "Fitnessalter im Verlauf",
+    body: `<p>Für jedes Monatsende wird die VO2max aus der besten 5-Minuten-Leistung der
+      vorangegangenen 90 Tage und dem damaligen Gewicht geschätzt und in ein Fitnessalter
+      umgerechnet. Die gestrichelte Linie ist dein Lebensalter: liegt das Fitnessalter
+      darunter, bist du fitter als der Durchschnitt deines Alters.</p>
+      <p>Einbrüche entstehen oft nicht durch weniger Fitness, sondern weil in diesen
+      90 Tagen keine maximale 5-Minuten-Anstrengung dabei war – etwa in reinen
+      Grundlagenphasen.</p>
+      <p>Die HUNT-Punkte erscheinen erst ab dem Zeitpunkt, ab dem Taillenumfang und
+      Ruhepuls eingetragen sind.</p>`,
+  },
+  fa_power: {
+    title: "VO2max aus der Leistung",
+    body: `<p>Die Leistung, die man etwa 5 Minuten lang maximal halten kann, liegt nahe an
+      der Leistung bei VO2max. Daraus schätzt die Formel des American College of Sports
+      Medicine (ACSM) für Radfahren:</p>
+      <p><strong>VO2max ≈ 10,8 × Watt pro kg + 7</strong></p>
+      <p>Gewertet wird die beste mittlere 5-Minuten-Leistung aller Fahrten der letzten
+      90 Tage (ohne eBike). Das Gewicht stammt aus deinen Messungen, sonst aus dem
+      Garmin-Profil in der FIT-Datei.</p>
+      <p>Grenzen: Die Schätzung stimmt nur, wenn du in dem Zeitraum wirklich 5 Minuten am
+      Limit gefahren bist. Die Formel streut um einige ml/kg/min; Laborwerte aus einer
+      Spiroergometrie sind genauer. Die Referenz wurde beim Laufen gemessen; auf dem Rad
+      liegt die VO2max oft etwas niedriger, das Fitnessalter ist also eher vorsichtig.</p>`,
+  },
+  fa_hunt: {
+    title: "HUNT-Modell ohne Belastungstest",
+    body: `<p>Forscher der NTNU Trondheim haben aus Messungen von über 4000 Personen eine
+      Formel entwickelt, die die VO2max ohne Belastungstest schätzt
+      (Nes et al., Med Sci Sports Exerc 2011). Sie ist Grundlage des Fitness-Rechners
+      der NTNU und ähnlicher Angaben in Sportuhren.</p>
+      <table class="info-table">
+        <tr><td>Männer</td><td>100,27 − 0,296 × Alter − 0,369 × Taille (cm) − 0,155 × Ruhepuls + 0,226 × Aktivitätsindex</td></tr>
+        <tr><td>Frauen</td><td>74,74 − 0,247 × Alter − 0,259 × Taille (cm) − 0,114 × Ruhepuls + 0,198 × Aktivitätsindex</td></tr>
+      </table>
+      <p>Die Schätzung streut um etwa ±5–6 ml/kg/min. Für sehr gut trainierte Menschen
+      unterschätzt sie die VO2max oft, weil der Aktivitätsindex bei 15 endet – mehr
+      Training als „fast täglich, hart, über eine Stunde“ kennt das Modell nicht.</p>`,
+  },
+  fa_pa: {
+    title: "Aktivitätsindex",
+    body: `<p>Im Original beantwortet man drei Fragen; die Punkte werden multipliziert (0–15).
+      Hier werden sie aus deinen Aktivitäten der letzten 12 Wochen abgeleitet
+      (ohne eBike, Einheiten ab 10 Minuten):</p>
+      <table class="info-table">
+        <tr><td>Häufigkeit</td><td>unter 1× pro Woche: 0 · 1×: 1 · 2–4×: 2,5 · fast täglich (ab 4,5×): 5</td></tr>
+        <tr><td>Intensität</td><td>locker ohne zu schwitzen: 1 · bis man schnauft und schwitzt: 2 · bis nahe der Erschöpfung: 3.
+          Gewertet als 3, wenn im Schnitt mindestens eine Einheit pro Woche einen Intensitätsfaktor ab 0,9 hat.</td></tr>
+        <tr><td>Dauer</td><td>typische Einheit (Median) unter 15 min: 0,1 · 15–29 min: 0,38 · 30–60 min: 0,75 · länger: 1,0</td></tr>
+      </table>`,
+  },
+  fa_profile: {
+    title: "Profil",
+    body: `<p>Geburtsdatum und Geschlecht bestimmen die Referenzwerte. Die Größe wird nur
+      für den BMI gebraucht. Die Angaben bleiben lokal in deiner Datenbank.</p>`,
+  },
+  fa_measure: {
+    title: "Messungen eintragen",
+    body: `<p><strong>Taillenumfang:</strong> stehend, entspannt ausgeatmet, auf Höhe des
+      Bauchnabels, Maßband waagerecht. Alle paar Wochen reicht.</p>
+      <p><strong>Ruhepuls:</strong> morgens nach dem Aufwachen im Liegen, oder den
+      Ruhepuls aus Garmin Connect übernehmen. Für das Modell zählt der jüngste Wert.</p>
+      <p><strong>Blutdruck:</strong> wie bei deinen Garmin-Einträgen; mehrere Messungen
+      werden über 30 Tage gemittelt.</p>
+      <p>Trägst du am selben Tag mehrmals etwas ein, werden die Werte zusammengeführt.</p>`,
+  },
+  fa_bp: {
+    title: "Blutdruck",
+    body: `<p>Eingeordnet wird der Mittelwert der Messungen der letzten 30 Tage nach den
+      Kategorien der Leitlinie der Europäischen Gesellschaft für Kardiologie (ESC 2024):</p>
+      <table class="info-table">
+        <tr><td>nicht erhöht</td><td>unter 120/70 mmHg</td></tr>
+        <tr><td>erhöht</td><td>120–139 oben oder 70–89 unten</td></tr>
+        <tr><td>Hypertonie</td><td>ab 140 oben oder ab 90 unten</td></tr>
+      </table>
+      <p>Diese Grenzen gelten für Messungen in der Praxis. Für Messungen zu Hause liegt die
+      Grenze zur Hypertonie niedriger (meist 135/85). Die Einordnung ist eine Orientierung,
+      keine Diagnose – auffällige Werte bitte ärztlich abklären.</p>`,
+  },
 };

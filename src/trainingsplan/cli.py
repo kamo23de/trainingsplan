@@ -412,5 +412,48 @@ def recompute() -> None:
     typer.echo(f"Belastung für {len(activities)} Aktivitäten neu berechnet.")
 
 
+@app.command("fitness-backfill")
+def fitness_backfill(
+    all_: bool = typer.Option(False, "--all", help="Auch bereits ausgewertete Aktivitäten"),
+) -> None:
+    """Liest beste 5-Minuten-Leistung und Gewicht aus den abgelegten FIT-Dateien nach.
+
+    Nötig einmalig für Aktivitäten, die vor der Fitnessalter-Ansicht importiert wurden.
+    """
+    from sqlalchemy import select
+
+    from trainingsplan.ingest.fit import FitParseError, parse_fit
+    from trainingsplan.storage.db import get_sessionmaker, init_db
+    from trainingsplan.storage.models import Activity
+
+    settings = get_settings()
+    init_db()
+    with get_sessionmaker()() as db:
+        query = select(Activity).where(Activity.raw_file.is_not(None))
+        if not all_:
+            query = query.where(Activity.best_5min_w.is_(None), Activity.file_weight_kg.is_(None))
+        activities = db.scalars(query.order_by(Activity.start_time)).all()
+        done = missing = 0
+        with typer.progressbar(activities, label="FIT-Dateien lesen") as items:
+            for activity in items:
+                path = settings.data_dir / activity.raw_file
+                if not path.exists():
+                    missing += 1
+                    continue
+                try:
+                    parsed = parse_fit(path.read_bytes())
+                except FitParseError:
+                    continue
+                activity.best_5min_w = parsed.best_5min_w
+                activity.file_weight_kg = parsed.weight_kg
+                done += 1
+                if done % 200 == 0:
+                    db.commit()
+        db.commit()
+    typer.echo(
+        f"{done} Aktivitäten ausgewertet" + (f", {missing} Rohdateien fehlen" if missing else "")
+    )
+
+
 if __name__ == "__main__":
     app()

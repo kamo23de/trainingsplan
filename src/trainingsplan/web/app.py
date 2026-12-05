@@ -20,6 +20,7 @@ from trainingsplan.analytics.dashboard import RANGES, build_dashboard
 from trainingsplan.config import get_settings
 from trainingsplan.storage.db import init_db, session_scope
 from trainingsplan.storage.models import Activity, PlanCompliance, PlannedWorkout
+from trainingsplan.web.fitness_api import router as fitness_router
 from trainingsplan.web.planning_api import router as planning_router
 
 DbSession = Annotated[Session, Depends(session_scope)]
@@ -48,6 +49,7 @@ app = FastAPI(title="Trainingsplan", version=__version__, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.include_router(planning_router)
+app.include_router(fitness_router)
 
 RangeKey = Annotated[str, Query(pattern="^(" + "|".join([*RANGES, "all"]) + ")$")]
 
@@ -148,3 +150,8 @@ def history_page(request: Request) -> HTMLResponse:
 @app.get("/planung", response_class=HTMLResponse)
 def planning_page(request: Request) -> HTMLResponse:
     return _page(request, "planning.html", "plan")
+
+
+@app.get("/fitness", response_class=HTMLResponse)
+def fitness_page(request: Request) -> HTMLResponse:
+    return _page(request, "fitness.html", "fitness")

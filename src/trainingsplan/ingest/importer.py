@@ -132,6 +132,8 @@ def _to_activity(
         file_ftp_w=p.file_ftp_w,
         file_lthr_bpm=p.file_lthr_bpm,
         device_tss=p.device_tss,
+        file_weight_kg=p.weight_kg,
+        best_5min_w=p.best_5min_w,
         raw_file=raw,
         content_hash=digest,
     )
