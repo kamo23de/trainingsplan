@@ -10,13 +10,20 @@ from trainingsplan.analytics.categories import category_of
 from trainingsplan.analytics.compliance import compliance_dict
 from trainingsplan.analytics.dashboard import fitness_series, load_frame
 from trainingsplan.analytics.thresholds import manual_thresholds
-from trainingsplan.planning.planner import DEFAULT_OPTIONS, Plan, PlanEvent, build_plan
+from trainingsplan.planning.planner import (
+    DEFAULT_OPTIONS,
+    Plan,
+    PlanEvent,
+    PlanInjury,
+    build_plan,
+)
 from trainingsplan.storage.models import (
     DEFAULT_AVAILABILITY,
     Activity,
     Availability,
     Event,
     EventPriority,
+    Injury,
     PlanCompliance,
     PlannedWorkout,
     TrainingOption,
@@ -77,6 +84,31 @@ def to_plan_event(e: Event) -> PlanEvent:
     )
 
 
+def to_plan_injury(i: Injury, ctl_before: float | None = None) -> PlanInjury:
+    return PlanInjury(
+        id=i.id,
+        title=i.title,
+        start=i.start_date,
+        end=i.end_date,
+        allowed=i.allowed or "rest",
+        return_weeks=i.return_weeks,
+        ctl_before=ctl_before,
+    )
+
+
+def plan_injuries(db: Session, series: pl.DataFrame | None) -> list[PlanInjury]:
+    """Verletzungen mit der Fitness (CTL) am Tag vor Beginn der Pause, soweit bekannt."""
+    out = []
+    for i in db.scalars(select(Injury).order_by(Injury.start_date)):
+        before = None
+        if series is not None and len(series):
+            rows = series.filter(pl.col("day") < i.start_date)
+            if len(rows):
+                before = float(rows["ctl"][-1])
+        out.append(to_plan_injury(i, before))
+    return out
+
+
 def current_ftp(db: Session, df: pl.DataFrame, today: date) -> int | None:
     manual = manual_thresholds(db, today).ftp_w
     if manual:
@@ -93,6 +125,7 @@ def compute_plan(db: Session, today: date | None = None) -> tuple[Plan, dict]:
     plan_start = today + timedelta(days=1) if has_today else today
 
     ctl = atl = 0.0
+    series = None
     if len(df):
         series = fitness_series(df, today).filter(pl.col("day") < plan_start)
         if len(series):
@@ -120,6 +153,7 @@ def compute_plan(db: Session, today: date | None = None) -> tuple[Plan, dict]:
         actual,
         options=get_options(db),
         lthr=lthr,
+        injuries=plan_injuries(db, series),
     )
     save_snapshot(db, plan, plan_start, ftp, lthr)
     context = {
@@ -194,7 +228,7 @@ def calendar(db: Session, start: date, end: date) -> dict:
     days: dict[str, dict] = {}
     d = start
     while d <= end:
-        days[d.isoformat()] = {"activities": [], "workouts": [], "events": []}
+        days[d.isoformat()] = {"activities": [], "workouts": [], "events": [], "injury": None}
         d += timedelta(days=1)
 
     for a in activities:
@@ -224,7 +258,7 @@ def calendar(db: Session, start: date, end: date) -> dict:
     today = date.fromisoformat(context["today"])
     for p in planned_rows:
         key = p.day.isoformat()
-        if key in days and p.kind not in ("rest", "event"):
+        if key in days and p.kind not in ("rest", "event", "injury"):
             item = planned_dict(p)
             # vergangene Einheit ohne zugeordnete Aktivität: verpasst
             item["missed"] = p.day < today and p.id not in matched
@@ -247,12 +281,33 @@ def calendar(db: Session, start: date, end: date) -> dict:
                     }
                 )
 
+    for inj in plan_injuries(db, None):
+        for key in days:
+            d = date.fromisoformat(key)
+            if inj.covers(d):
+                days[key]["injury"] = {"id": inj.id, "title": inj.title, "status": "pause"}
+            elif inj.return_step(d) and days[key]["injury"] is None:
+                days[key]["injury"] = {
+                    "id": inj.id,
+                    "title": inj.title,
+                    "status": "return",
+                    "step": inj.return_step(d),
+                    "weeks": inj.weeks_back,
+                }
+
     weeks = {
         w.start.isoformat(): {
             "phase": str(w.phase),
             "planned_tss": round(w.planned_tss),
             "planned_hours": round(w.planned_hours, 1),
+            "note": w.note,
         }
         for w in plan.weeks
     }
-    return {"context": context, "days": days, "weeks": weeks, "message": plan.message}
+    return {
+        "context": context,
+        "days": days,
+        "weeks": weeks,
+        "message": plan.message,
+        "warnings": plan.warnings,
+    }

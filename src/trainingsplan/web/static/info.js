@@ -256,6 +256,8 @@ window.TP_INFO = {
         <tr><td>Tapering</td><td>1–2 Wochen (Ultra: 2) vor dem Hauptevent Umfang reduzieren, Form aufbauen</td></tr>
         <tr><td>Event</td><td>Eventwoche mit Vorbelastung am Vortag</td></tr>
         <tr><td>Regeneration</td><td>1–2 Wochen nach dem Hauptevent sehr wenig Belastung</td></tr>
+        <tr><td>Verletzung</td><td>eingetragene Pause: kein Training, höchstens Mobilität oder lockeres Rollen</td></tr>
+        <tr><td>Wiedereinstieg</td><td>nach der Pause stufenweise von 40 % auf 90 % der früheren Belastung</td></tr>
       </table>`,
   },
   season: {
@@ -441,5 +443,25 @@ window.TP_INFO = {
       <p>Diese Grenzen gelten für Messungen in der Praxis. Für Messungen zu Hause liegt die
       Grenze zur Hypertonie niedriger (meist 135/85). Die Einordnung ist eine Orientierung,
       keine Diagnose – auffällige Werte bitte ärztlich abklären.</p>`,
+  },
+  injury: {
+    title: "Verletzungen und Pausen",
+    body: `<p>Trage eine Verletzung oder Krankheit mit Beginn und voraussichtlicher Dauer ein.
+      Der Plan richtet sich sofort danach:</p>
+      <table class="info-table">
+        <tr><td>Pause</td><td>Alle Einheiten entfallen. Je nach Auswahl gibt es jeden zweiten Tag
+          15 min Mobilität oder 45 min lockeres Rollen – nur wenn schmerzfrei und erlaubt.</td></tr>
+        <tr><td>Wiedereinstieg</td><td>Standardmäßig etwa so lang wie die Pause (1–6 Wochen).
+          Die Wochenbelastung steigt linear von 40 % auf 90 % der Belastung vor der Pause.
+          Einheiten sind anfangs höchstens 1 h lang, jede Woche 45 min mehr.</td></tr>
+        <tr><td>Intensität</td><td>Erst im letzten Drittel des Wiedereinstiegs wieder eine
+          Tempo-Einheit und eine lange Ausfahrt. Kein Laufen, Rudern erst in der zweiten Hälfte.</td></tr>
+        <tr><td>Danach</td><td>Der normale Aufbau zu den Hauptevents geht weiter – ausgehend von
+          der Fitness, die nach der Pause noch da ist.</td></tr>
+      </table>
+      <p>Events, die in die Pause fallen, werden oben gemeldet. Dauert die Heilung länger oder
+      geht es früher los, einfach die Dauer anpassen („Pause endet heute“).</p>
+      <p>Das ist eine allgemeine Richtschnur. Vorgaben aus Arztpraxis oder Physiotherapie gehen vor –
+      etwa wann Radfahren auf der Straße wieder erlaubt ist.</p>`,
   },
 };

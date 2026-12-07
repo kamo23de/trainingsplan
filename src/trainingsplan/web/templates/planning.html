@@ -4,6 +4,7 @@
 <section class="tiles" id="plan-status"></section>
 
 <div id="plan-message" class="empty" hidden></div>
+<section class="warn-box" id="plan-warnings" hidden></section>
 <section class="assign-banner" id="assign-banner" hidden></section>
 
 <section class="grid plan-top">
@@ -29,6 +30,17 @@
     <h2 class="sub-head">Ergänzungstraining <button class="info-btn" data-info="cross_training" aria-label="Erklärung">i</button></h2>
     <p class="sub">Wird abwechselnd in den Plan eingebaut – vor allem im Winter und in Entlastungswochen.</p>
     <form id="options-form" class="options"></form>
+  </article>
+
+  <article class="card wide injury-card">
+    <div class="card-head">
+      <h2>Verletzungen und Pausen <button class="info-btn" data-info="injury" aria-label="Erklärung">i</button></h2>
+      <div class="actions">
+        <button class="btn" id="injury-new">+ Verletzung eintragen</button>
+      </div>
+    </div>
+    <p class="sub">Während der Pause ruht der Plan, danach folgt ein stufenweiser Wiedereinstieg.</p>
+    <div id="injury-list"></div>
   </article>
 
   <article class="card wide">
@@ -64,6 +76,8 @@
     <span><i class="lg lg-cross"></i>Ergänzung</span>
     <span><i class="lg lg-main"></i>Hauptevent</span>
     <span><i class="lg lg-side"></i>Nebenevent</span>
+    <span><i class="lg lg-injury"></i>Verletzungspause</span>
+    <span><i class="lg lg-return"></i>Wiedereinstieg</span>
   </div>
   <div class="calendar" id="calendar" role="grid"></div>
 </section>
@@ -94,6 +108,51 @@
     <p class="form-error" id="event-error" hidden></p>
     <div class="form-actions">
       <button type="button" class="btn danger" id="event-delete" hidden>Löschen</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Abbrechen</button>
+      <button type="submit" class="btn primary">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="injury-dialog" aria-labelledby="injury-dialog-title">
+  <form id="injury-form" method="dialog">
+    <div class="info-head">
+      <h3 id="injury-dialog-title">Verletzung eintragen</h3>
+      <button type="button" class="info-close-btn" data-close aria-label="Schließen">×</button>
+    </div>
+    <input type="hidden" name="id">
+    <label>Was ist passiert?<input name="title" required maxlength="255" placeholder="z. B. Schlüsselbeinbruch"></label>
+    <div class="form-row">
+      <label>Beginn der Pause<input name="start_date" type="date" required></label>
+      <label>Voraussichtliche Dauer
+        <span class="input-pair">
+          <input name="duration" type="number" min="1" max="366" value="2" required aria-label="Dauer">
+          <select name="unit" aria-label="Einheit">
+            <option value="7">Wochen</option>
+            <option value="1">Tage</option>
+          </select>
+        </span>
+      </label>
+    </div>
+    <p class="injury-preview" id="injury-preview"></p>
+    <div class="form-row">
+      <label>Was geht während der Pause?
+        <select name="allowed">
+          <option value="rest">Komplette Pause</option>
+          <option value="mobility">Mobilität und leichte Übungen</option>
+          <option value="bike">Lockeres Radfahren (z. B. Rolle)</option>
+        </select>
+      </label>
+      <label>Wiedereinstieg
+        <select name="return_weeks"></select>
+      </label>
+    </div>
+    <label>Notiz<textarea name="notes" rows="2" placeholder="z. B. Vorgaben aus Arzt- oder Physiotermin"></textarea></label>
+    <p class="form-error" id="injury-error" hidden></p>
+    <div class="form-actions">
+      <button type="button" class="btn danger" id="injury-delete" hidden>Löschen</button>
+      <button type="button" class="btn" id="injury-end-today" hidden>Pause endet heute</button>
       <span class="spacer"></span>
       <button type="button" class="btn" data-close>Abbrechen</button>
       <button type="submit" class="btn primary">Speichern</button>

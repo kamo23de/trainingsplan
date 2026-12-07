@@ -188,7 +188,7 @@ def evaluate_day(db: Session, day: date) -> int:
             )
         )
     }
-    sessions = [p for p in planned if p.kind != "rest"]
+    sessions = [p for p in planned if p.kind not in ("rest", "injury")]
     by_id = {p.id: p for p in sessions}
 
     # Von Hand festgelegte Zuordnungen bleiben stehen
@@ -306,7 +306,7 @@ def compliance_dict(c: PlanCompliance | None) -> dict | None:
             "Belastung": [c.load_pts, 3],
             "Intensität": [c.intensity_pts, 2],
         }
-        if c.score is not None and c.planned_kind != "rest"
+        if c.score is not None and c.planned_kind not in ("rest", "injury")
         else None,
         "planned_id": c.planned_id,
         "planned_title": c.planned_title,

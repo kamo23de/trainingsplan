@@ -125,6 +125,23 @@ class Event(Base):
     )
 
 
+class Injury(Base):
+    """Verletzungs- oder Krankheitspause. Danach baut der Planer einen stufenweisen
+    Wiedereinstieg ein."""
+
+    __tablename__ = "injury"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(255))
+    start_date: Mapped[date] = mapped_column(Date, index=True)
+    end_date: Mapped[date] = mapped_column(Date)  # letzter Tag der Pause
+    # Was während der Pause geht: "rest" (nichts), "mobility" (Mobilität), "bike" (locker Rad)
+    allowed: Mapped[str] = mapped_column(String(20), default="rest")
+    return_weeks: Mapped[int | None] = mapped_column(Integer)  # leer = automatisch
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class Availability(Base):
     """Verfügbare Trainingszeit je Wochentag (0 = Montag)."""
 

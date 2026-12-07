@@ -99,6 +99,21 @@ verschieben; der Plan wird sofort neu berechnet.
 Der Plan wird bei jedem Aufruf neu berechnet. Die geplanten Einheiten eines Tages werden
 dabei **eingefroren**, sobald der Tag beginnt (Tabelle `planned_workout`).
 
+### Verletzungen und Pausen
+
+Auf der Planungsseite unter „Verletzungen und Pausen“ eine Verletzung mit Beginn und
+voraussichtlicher Dauer eintragen. Der Plan rechnet sofort neu:
+
+- **Pause:** keine Einheiten; je nach Auswahl jeden zweiten Tag 15 min Mobilität oder 45 min
+  lockeres Rollen. Events in der Pause werden oben als Warnung gemeldet.
+- **Wiedereinstieg** (standardmäßig so lang wie die Pause, 1–6 Wochen, in Kalenderwochen):
+  Wochenbelastung steigt linear von 40 % auf 90 % der Belastung vor der Pause, Einheiten
+  anfangs höchstens 1 h (jede Woche 45 min mehr), kein Laufen, Rudern ab der zweiten Hälfte,
+  Tempo und lange Ausfahrt erst im letzten Drittel.
+- Danach geht der normale Aufbau zu den Hauptevents weiter.
+
+Dauert die Heilung länger oder geht es früher los, die Dauer anpassen bzw. „Pause endet heute“.
+
 ### Passung zum Plan
 
 Beim Import (`sync`, `import-export`) wird jede neue Aktivität mit der eingefrorenen Planung

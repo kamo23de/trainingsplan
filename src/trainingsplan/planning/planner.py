@@ -13,7 +13,11 @@ Vorgehen
    unter der Woche Qualitätseinheiten je nach Phase, der Rest Grundlage.
 6. **Nebenevents** ersetzen die Einheit des Tages; davor wird kurz entlastet,
    danach erholt.
-7. **Prognose:** Fitness, Ermüdung und Form werden Tag für Tag fortgeschrieben.
+7. **Verletzungspausen** ersetzen alle Einheiten (je nach Verletzung Ruhe,
+   Mobilität oder lockeres Rollen). Danach folgt ein stufenweiser Wiedereinstieg:
+   Umfang von 40 % auf 90 % der Belastung vor der Pause, Intensität erst im
+   letzten Drittel, kein Laufen.
+8. **Prognose:** Fitness, Ermüdung und Form werden Tag für Tag fortgeschrieben.
 
 Der Plan ist eine reine Funktion seiner Eingaben und wird bei jeder Änderung
 (neue Aktivität, Event, Verfügbarkeit) neu berechnet.
@@ -21,6 +25,7 @@ Der Plan ist eine reine Funktion seiner Eingaben und wird bei jeder Änderung
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from enum import StrEnum
@@ -47,6 +52,8 @@ class Phase(StrEnum):
     EVENT = "Event"
     RECOVERY = "Regeneration"
     DELOAD = "Entlastung"
+    INJURY = "Verletzung"
+    RETURN = "Wiedereinstieg"
 
 
 # CTL-Steigerung pro Woche (Punkte) in Belastungswochen
@@ -84,6 +91,72 @@ class PlanEvent:
         return round(hours * intensity**2 * 100)
 
 
+MAX_RETURN_WEEKS = 6
+INJURY_ALLOWED = {
+    "rest": "Komplette Pause",
+    "mobility": "Mobilität und leichte Übungen",
+    "bike": "Lockeres Radfahren (z. B. Rolle)",
+}
+
+
+def default_return_weeks(pause_days: int) -> int:
+    """Faustregel: Wiedereinstieg etwa so lang wie die Pause, mindestens eine und
+    höchstens sechs Wochen."""
+    return max(1, min(MAX_RETURN_WEEKS, math.ceil(pause_days / 7)))
+
+
+def return_factor(step: int, weeks: int) -> float:
+    """Anteil der Wochenbelastung vor der Pause in Woche ``step`` des Wiedereinstiegs:
+    steigt linear von 40 % auf 90 %."""
+    if weeks <= 1:
+        return 0.6
+    return 0.4 + 0.5 * (step - 1) / (weeks - 1)
+
+
+@dataclass
+class PlanInjury:
+    id: int | None
+    title: str
+    start: date
+    end: date  # letzter Tag der Pause
+    allowed: str = "rest"
+    return_weeks: int | None = None
+    ctl_before: float | None = None  # Fitness zu Beginn der Pause, falls bekannt
+
+    @property
+    def pause_days(self) -> int:
+        return (self.end - self.start).days + 1
+
+    @property
+    def weeks_back(self) -> int:
+        return self.return_weeks or default_return_weeks(self.pause_days)
+
+    @property
+    def return_start(self) -> date:
+        return self.end + timedelta(days=1)
+
+    @property
+    def return_anchor(self) -> date:
+        """Montag der ersten vollen Wiedereinstiegswoche. Endet die Pause früh in der
+        Woche (bis Mittwoch), zählt diese Woche schon voll mit; sonst gehören die
+        Resttage zur ersten Woche dazu."""
+        monday = _monday(self.return_start)
+        return monday if self.return_start.weekday() <= 2 else monday + timedelta(days=7)
+
+    @property
+    def return_end(self) -> date:
+        return self.return_anchor + timedelta(weeks=self.weeks_back) - timedelta(days=1)
+
+    def covers(self, day: date) -> bool:
+        return self.start <= day <= self.end
+
+    def return_step(self, day: date) -> int | None:
+        """Woche des Wiedereinstiegs (1 …) in Kalenderwochen, sonst ``None``."""
+        if self.return_start <= day <= self.return_end:
+            return max(1, (day - self.return_anchor).days // 7 + 1)
+        return None
+
+
 @dataclass
 class Workout:
     day: date
@@ -109,6 +182,8 @@ class PlanWeek:
     weeks_to_event: int | None = None
     base_phase: Phase | None = None  # Phase ohne Entlastung, für die Übersicht
     note: str | None = None
+    return_step: int | None = None  # Woche im Wiedereinstieg
+    return_weeks: int | None = None
 
 
 @dataclass
@@ -119,12 +194,14 @@ class Plan:
     workouts: list[Workout] = field(default_factory=list)
     projection: list[dict] = field(default_factory=list)
     message: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "start": self.start.isoformat(),
             "end": self.end.isoformat(),
             "message": self.message,
+            "warnings": self.warnings,
             "weeks": [
                 {
                     **asdict(w),
@@ -246,6 +323,8 @@ CORE_PER_WEEK = {
     Phase.TAPER: 1,
     Phase.EVENT: 0,
     Phase.RECOVERY: 1,
+    Phase.INJURY: 0,
+    Phase.RETURN: 1,
 }
 CORE_HOURS = 0.25
 RUN_START_HOURS, RUN_MAX_HOURS = 0.5, 0.75
@@ -263,6 +342,23 @@ class WeekContext:
     options: dict[str, bool] = field(default_factory=lambda: dict(DEFAULT_OPTIONS))
     lthr: int | None = None
     base_phase: Phase | None = None  # Phase hinter einer Entlastungswoche
+    return_step: int | None = None  # Wiedereinstieg: aktuelle Woche …
+    return_weeks: int | None = None  # … von insgesamt
+
+    @property
+    def return_late(self) -> bool:
+        """Letztes Drittel des Wiedereinstiegs: wieder etwas Intensität."""
+        return bool(
+            self.return_step
+            and self.return_weeks
+            and self.return_weeks >= 3
+            and self.return_step > self.return_weeks * 2 / 3
+        )
+
+    @property
+    def max_hours(self) -> float | None:
+        """Höchstdauer einer Einheit im Wiedereinstieg: 1 h, jede Woche 45 min mehr."""
+        return 1.0 + 0.75 * (self.return_step - 1) if self.return_step else None
 
 
 def cross_training(phase: Phase, ctx: WeekContext) -> str | None:
@@ -274,6 +370,10 @@ def cross_training(phase: Phase, ctx: WeekContext) -> str | None:
     - Spezifisch, Tapering, Event: nur Rad – jetzt zählt die Spezifität
     """
     row, run = ctx.options.get("row"), ctx.options.get("run")
+    if phase == Phase.RETURN:
+        # Kein Laufen (Stoßbelastung); Rudern ab der zweiten Hälfte
+        late = ctx.return_step and ctx.return_weeks and ctx.return_step > ctx.return_weeks / 2
+        return "row" if row and late else None
     if phase == Phase.BASE:
         if row and run:
             return "run" if ctx.index % 2 == 0 else "row"
@@ -295,7 +395,9 @@ def variant_for(kind: str, phase: Phase, ctx: WeekContext, day: date, used: set[
     wechselt in der Grundlage zwischen ruhig und mit Tempo-Abschnitt, vor dem
     Event wird sie zum Ausrüstungs- und Verpflegungstest.
     """
-    if phase in (Phase.TAPER, Phase.EVENT, Phase.RECOVERY, Phase.DELOAD):
+    if phase in (Phase.TAPER, Phase.EVENT, Phase.RECOVERY, Phase.DELOAD, Phase.INJURY):
+        return 0
+    if phase == Phase.RETURN:
         return 0
     if kind == "endurance":
         return 0 if "endurance" in used else ctx.index % 3
@@ -327,7 +429,8 @@ def distribute_week(
     plan: dict[date, Workout] = dict(fixed)
 
     # Leichte Phasen: nur Grundlage/locker, Tapering mit Vorbelastung
-    easy = phase in (Phase.DELOAD, Phase.RECOVERY, Phase.TAPER, Phase.EVENT)
+    easy = phase in (Phase.DELOAD, Phase.RECOVERY, Phase.TAPER, Phase.EVENT, Phase.INJURY)
+    returning = phase == Phase.RETURN
 
     # Einheitstyp je freiem Tag
     kinds: dict[date, str] = {}
@@ -338,14 +441,17 @@ def distribute_week(
         long_day = None
         if weekend:
             long_day = max(weekend, key=lambda d: availability[d.weekday()])
-            kinds[long_day] = "endurance" if easy else "long"
+            kinds[long_day] = "endurance" if easy or (returning and not ctx.return_late) else "long"
         # Spezifische Phase für Ultras: zweiter langer Tag (Back-to-back)
         if phase == Phase.SPECIFIC and ultra:
             for d in weekend:
                 if d != long_day:
                     kinds[d] = "long"
         weekdays = [d for d in by_hours if d not in kinds]
-        qualities = [] if easy else quality_sessions(phase, ultra)
+        if returning:
+            qualities = ["tempo"] if ctx.return_late else []
+        else:
+            qualities = [] if easy else quality_sessions(phase, ultra)
         for d in sorted(weekdays):
             kinds[d] = (
                 qualities.pop(0)
@@ -362,6 +468,8 @@ def distribute_week(
 
     # Dauer: verfügbare Zeit, skaliert auf das Wochenziel
     full = {d: availability[d.weekday()] for d in free}
+    if returning and ctx.max_hours:
+        full = {d: min(h, ctx.max_hours) for d, h in full.items()}
     capacity = sum(full[d] * TSS_PER_HOUR[kinds[d]] for d in free)
     scale = min(1.0, max(0.0, remaining) / capacity) if capacity else 0
     special_used: set[str] = set()
@@ -424,12 +532,41 @@ def distribute_week(
                     d, main.kind, main.hours - CORE_HOURS, ftp, ctx.index, ctx.lthr, ctx.runs
                 )
             # A/B/C im Wechsel; in leichten Phasen zuerst Mobilität
-            core_variant = 3 if easy and k == 0 else (ctx.index * 2 + k) % 3
+            core_variant = 3 if (easy or returning) and k == 0 else (ctx.index * 2 + k) % 3
             extras.append(_make(d, "core", CORE_HOURS, ftp, core_variant))
 
     for d in week_days:
         plan.setdefault(d, _make(d, "rest", 0, ftp))
     return [plan[d] for d in week_days] + extras
+
+
+def injury_workout(
+    day: date, injury: PlanInjury, availability: dict[int, float], ftp: int | None
+) -> Workout:
+    """Einheit an einem Tag der Verletzungspause: je nach Verletzung Ruhe, kurze
+    Mobilität oder lockeres Rollen – jeweils nur jeden zweiten Tag."""
+    offset = (day - injury.start).days
+    if injury.allowed == "mobility" and offset % 2 == 1:
+        w = _make(day, "core", CORE_HOURS, ftp, 3)
+        w.title = "Mobilität (Pause)"
+        w.description = "Nur wenn schmerzfrei, verletzte Stelle aussparen. " + w.description
+        return w
+    if injury.allowed == "bike" and offset % 2 == 1 and availability.get(day.weekday(), 0) >= 0.5:
+        w = _make(day, "recovery", min(0.75, availability[day.weekday()]), ftp)
+        w.title = "Locker rollen (Pause)"
+        w.description = (
+            "Nur wenn schmerzfrei und ärztlich erlaubt, am besten auf der Rolle. " + w.description
+        )
+        return w
+    return Workout(
+        day,
+        "injury",
+        f"Pause: {injury.title}",
+        0,
+        0,
+        "Verletzungspause – kein Training. Heilung hat Vorrang; Anweisungen von "
+        "Ärztin, Arzt oder Physiotherapie gehen vor.",
+    )
 
 
 # ---------------------------------------------------------------------------------
@@ -447,9 +584,12 @@ def build_plan(
     actual_tss_this_week: dict[date, float] | None = None,
     options: dict[str, bool] | None = None,
     lthr: int | None = None,
+    injuries: list[PlanInjury] | None = None,
 ) -> Plan:
     """Erstellt den Plan ab ``today`` bis zwei Wochen nach dem letzten Hauptevent.
-    ``options`` schaltet Ergänzungstraining (row, run, core) ein oder aus."""
+    ``options`` schaltet Ergänzungstraining (row, run, core) ein oder aus,
+    ``injuries`` sind Verletzungspausen mit anschließendem Wiedereinstieg."""
+    injuries = sorted([i for i in injuries or [] if i.return_end >= today], key=lambda i: i.start)
     events = sorted([e for e in events if e.end >= today], key=lambda e: e.start)
     main = [e for e in events if e.main][:3]
     side = [e for e in events if not e.main]
@@ -467,6 +607,12 @@ def build_plan(
     loading_weeks = 0
     sim_ctl, sim_atl = ctl, atl
     projection: list[dict] = []
+    # Fitness vor der Pause: Bezugsgröße für den Wiedereinstieg
+    ctl_ref: dict[int, float] = {
+        k: inj.ctl_before if inj.ctl_before is not None else ctl
+        for k, inj in enumerate(injuries)
+        if inj.start < today
+    }
 
     while week_start <= end:
         days = [week_start + timedelta(days=i) for i in range(7)]
@@ -500,6 +646,23 @@ def build_plan(
         elif phase in (Phase.TAPER, Phase.EVENT, Phase.RECOVERY):
             loading_weeks = 0
 
+        # Verletzung: Pausentage und Wiedereinstieg haben Vorrang vor der Periodisierung
+        injured = {d: k for d in days for k, inj in enumerate(injuries) if inj.covers(d)}
+        returning = next(
+            (
+                (k, inj.return_step(d))
+                for d in days
+                if d not in injured
+                for k, inj in enumerate(injuries)
+                if inj.return_step(d)
+            ),
+            None,
+        )
+        if len(injured) >= 4 or returning:
+            phase = base_phase = Phase.INJURY if len(injured) >= 4 else Phase.RETURN
+            loading_weeks = 0
+            note = None
+
         # Wochenziel aus der Fitness zu Wochenbeginn
         maintenance = 7 * sim_ctl
         if phase in RAMP:
@@ -518,8 +681,31 @@ def build_plan(
                 if weeks_after == 1
                 else min(maintenance * LOAD_FACTOR[Phase.RECOVERY], 350)
             )
+        elif phase == Phase.RETURN:
+            k, step = returning
+            inj = injuries[k]
+            target = return_factor(step, inj.weeks_back) * 7 * ctl_ref.get(k, sim_ctl)
+            note = (
+                f"Wiedereinstieg nach {inj.title}: Woche {step} von {inj.weeks_back}, "
+                f"etwa {round(return_factor(step, inj.weeks_back) * 100)} % der Belastung "
+                "vor der Pause"
+            )
+        elif phase == Phase.INJURY:
+            # Pausentage sind fest; übrige Tage (vor der Pause bzw. erster Wiedereinstieg)
+            # bekommen einen kleinen, lockeren Anteil
+            free_days = 7 - len(injured)
+            if returning:
+                k, step = returning
+                share = return_factor(step, injuries[k].weeks_back) * ctl_ref.get(k, sim_ctl)
+            else:
+                share = 0.6 * sim_ctl
+            target = free_days * share
+            note = f"Verletzungspause: {injuries[next(iter(injured.values()))].title}"
         else:
             target = maintenance * LOAD_FACTOR.get(phase, 0.6)
+        if injured and phase != Phase.INJURY:
+            # Einzelne Pausentage in der Woche: Ziel anteilig kürzen
+            target *= (7 - len(injured)) / 7
         capacity = sum(
             h * TSS_PER_HOUR["long" if wd >= 5 else "sweetspot"] for wd, h in availability.items()
         )
@@ -560,6 +746,26 @@ def build_plan(
                         after, "rest" if i == 1 else "recovery", 0 if i == 1 else 0.75, ftp
                     )
 
+        # Pausentage überschreiben alles; betroffene Events melden
+        for d, k in injured.items():
+            if d in fixed and fixed[d].kind == "event":
+                msg = (
+                    f"„{fixed[d].title}“ am {d.strftime('%d.%m.%Y')} fällt in die "
+                    "Verletzungspause – bitte verschieben oder löschen."
+                )
+                if msg not in plan.warnings and d >= today:
+                    plan.warnings.append(msg)
+            fixed[d] = injury_workout(d, injuries[k], availability, ftp)
+        if phase == Phase.RETURN:
+            for d in days:
+                if d in fixed and fixed[d].kind == "event" and d >= today:
+                    msg = (
+                        f"„{fixed[d].title}“ am {d.strftime('%d.%m.%Y')} liegt im "
+                        "Wiedereinstieg – nur locker mitfahren oder verschieben."
+                    )
+                    if msg not in plan.warnings:
+                        plan.warnings.append(msg)
+
         # Vergangene Tage dieser Woche: tatsächliche Belastung zählt ins Wochenziel
         past = [d for d in days if d < today]
         for d in past:
@@ -572,8 +778,21 @@ def build_plan(
         ultra = bool(ref_event and ref_event.is_ultra)
         ctx.index = len(plan.weeks)
         ctx.base_phase = base_phase
+        if phase == Phase.RETURN:
+            ctx.return_step, ctx.return_weeks = returning[1], injuries[returning[0]].weeks_back
+        else:
+            ctx.return_step = ctx.return_weeks = None
+        if phase == Phase.INJURY:
+            target += sum(w.tss for w in fixed.values())
         week_workouts = distribute_week(days, target, phase, availability, ftp, ultra, fixed, ctx)
         week_workouts = [w for w in week_workouts if w.day >= today]
+        if phase == Phase.RETURN:
+            for w in week_workouts:
+                if w.kind not in ("rest", "event", "injury", "done"):
+                    w.description = (
+                        f"Wiedereinstieg, Woche {ctx.return_step} von {ctx.return_weeks}: "
+                        "nur bei Schmerzfreiheit, bei Beschwerden abbrechen. " + w.description
+                    )
 
         pw = PlanWeek(
             start=week_start,
@@ -587,6 +806,8 @@ def build_plan(
             else None,
             base_phase=base_phase,
             note=note,
+            return_step=ctx.return_step,
+            return_weeks=ctx.return_weeks,
         )
         plan.weeks.append(pw)
         plan.workouts.extend(week_workouts)
@@ -598,6 +819,9 @@ def build_plan(
         for d in days:
             if d < today:
                 continue
+            for k, inj in enumerate(injuries):
+                if inj.start == d:
+                    ctl_ref.setdefault(k, sim_ctl)
             load = by_day.get(d, 0)
             tsb = sim_ctl - sim_atl
             sim_ctl += (load - sim_ctl) / CTL_DAYS
