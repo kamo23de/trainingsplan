@@ -11,11 +11,11 @@
     "September", "Oktober", "November", "Dezember"];
   const CATEGORY_SLOT = { "Rad": 1, "eBike": 2, "Sonstige": 3, "Laufen": 4, "Rudern": 5, "Kraft": 6 };
   // Intensität geplanter Einheiten: eine Farbe, hell → dunkel
-  const INTENSITY = { recovery: 0, openers: 1, endurance: 1, long: 2, tempo: 3, sweetspot: 4, threshold: 5, vo2: 6, row: 1, run: 1, core: 0 };
+  const INTENSITY = { injury: 0, recovery: 0, openers: 1, endurance: 1, long: 2, tempo: 3, sweetspot: 4, threshold: 5, vo2: 6, row: 1, run: 1, core: 0 };
   const CROSS = { row: "Rudern", run: "Laufen", core: "Rumpf" };
   const RAMP = ["#b7d3f6", "#9ec5f4", "#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#104281"];
 
-  const state = { month: null, plan: null, events: [], today: null };
+  const state = { month: null, plan: null, events: [], injuries: [], today: null };
   let workoutIndex = {};
 
   // --- Hilfen ------------------------------------------------------------------
@@ -58,6 +58,10 @@
     const msg = document.getElementById("plan-message");
     msg.hidden = !plan.message;
     msg.textContent = plan.message || "";
+    const warn = document.getElementById("plan-warnings");
+    const warnings = plan.warnings || [];
+    warn.hidden = !warnings.length;
+    warn.innerHTML = warnings.map((w) => `<p>⚠ ${esc(w)}</p>`).join("");
   }
 
   // --- Events ------------------------------------------------------------------
@@ -123,6 +127,138 @@
     await api(`/api/events/${id}`, { method: "DELETE" });
     eventDialog.close();
     await reload();
+  });
+
+  // --- Verletzungen -------------------------------------------------------------
+  function injuryStatus(i) {
+    const t = state.today;
+    if (t < i.start_date) return { cls: "planned", text: `geplant ab ${fmtShort(i.start_date)}` };
+    if (t <= i.end_date) {
+      const left = Math.round((parse(i.end_date) - parse(t)) / 86400000) + 1;
+      return { cls: "active", text: `Pause läuft · noch ${left} ${left === 1 ? "Tag" : "Tage"}` };
+    }
+    if (t <= i.return_end) {
+      return { cls: "return", text: `Wiedereinstieg · Woche ${i.current_step} von ${i.return_weeks_effective}` };
+    }
+    return { cls: "done", text: "abgeschlossen" };
+  }
+
+  function renderInjuries() {
+    const list = state.injuries;
+    const current = list.filter((i) => i.return_end >= state.today);
+    const past = list.filter((i) => i.return_end < state.today);
+    const item = (i) => {
+      const st = injuryStatus(i);
+      return `<li><button class="event-open injury-item ${st.cls}" data-edit-injury="${i.id}">
+        <span class="badge badge-injury">${esc(st.text)}</span>
+        <span class="event-title">${esc(i.title)}</span>
+        <span class="event-meta">Pause ${fmtShort(i.start_date)}–${fmtShort(i.end_date)} (${i.pause_days} Tage, ${esc(i.allowed_label)})
+          · Wiedereinstieg ${i.return_weeks_effective} ${i.return_weeks_effective === 1 ? "Woche" : "Wochen"} bis ${fmtShort(i.return_end)}</span>
+      </button></li>`;
+    };
+    document.getElementById("injury-list").innerHTML =
+      (current.length ? `<ul class="event-list">${current.map(item).join("")}</ul>` : `<p class="muted">Keine aktuelle Verletzung – gut so.</p>`) +
+      (past.length ? `<details class="past-events"><summary>Frühere Pausen (${past.length})</summary><ul class="event-list">${past.map(item).join("")}</ul></details>` : "");
+  }
+
+  const injuryDialog = document.getElementById("injury-dialog");
+  const injuryForm = document.getElementById("injury-form");
+  const autoWeeks = (days) => Math.max(1, Math.min(6, Math.ceil(days / 7)));
+  function injuryDays() {
+    const f = injuryForm.elements;
+    return Math.max(1, Math.round(Number(f.duration.value) || 1) * Number(f.unit.value));
+  }
+  function updateInjuryPreview() {
+    const f = injuryForm.elements;
+    const days = injuryDays();
+    const sel = f.return_weeks;
+    const keep = sel.value;
+    sel.innerHTML = `<option value="">automatisch (${autoWeeks(days)} ${autoWeeks(days) === 1 ? "Woche" : "Wochen"})</option>` +
+      [1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => `<option value="${n}">${n} ${n === 1 ? "Woche" : "Wochen"}</option>`).join("");
+    sel.value = keep;
+    if (!f.start_date.value) { document.getElementById("injury-preview").textContent = ""; return; }
+    const end = addDays(parse(f.start_date.value), days - 1);
+    const weeks = Number(sel.value) || autoWeeks(days);
+    // wie im Planer: Wiedereinstieg in Kalenderwochen (Montag bis Sonntag)
+    const restart = addDays(end, 1);
+    const wd = (restart.getDay() + 6) % 7;
+    const anchor = addDays(restart, -wd + (wd <= 2 ? 0 : 7));
+    const back = addDays(anchor, 7 * weeks - 1);
+    document.getElementById("injury-preview").innerHTML =
+      `Pause bis <strong>${fmtDate(iso(end))}</strong>, danach ${weeks} ${weeks === 1 ? "Woche" : "Wochen"} Wiedereinstieg bis ${fmtDate(iso(back))}.`;
+  }
+  function openInjuryForm(injury) {
+    injuryForm.reset();
+    document.getElementById("injury-error").hidden = true;
+    const f = injuryForm.elements;
+    f.id.value = injury ? injury.id : "";
+    f.title.value = injury ? injury.title : "";
+    f.start_date.value = injury ? injury.start_date : state.today;
+    if (injury) {
+      const weeks = injury.pause_days % 7 === 0;
+      f.duration.value = weeks ? injury.pause_days / 7 : injury.pause_days;
+      f.unit.value = weeks ? "7" : "1";
+    } else {
+      f.duration.value = 2;
+      f.unit.value = "7";
+    }
+    f.allowed.value = injury ? injury.allowed : "rest";
+    f.notes.value = injury ? injury.notes || "" : "";
+    updateInjuryPreview();
+    f.return_weeks.value = injury && injury.return_weeks ? String(injury.return_weeks) : "";
+    updateInjuryPreview();
+    document.getElementById("injury-dialog-title").textContent = injury ? "Verletzung bearbeiten" : "Verletzung eintragen";
+    document.getElementById("injury-delete").hidden = !injury;
+    const active = injury && injury.start_date <= state.today && injury.end_date >= state.today;
+    document.getElementById("injury-end-today").hidden = !active;
+    injuryDialog.showModal();
+    f.title.focus();
+  }
+  ["start_date", "duration", "unit", "return_weeks"].forEach((n) =>
+    injuryForm.elements[n].addEventListener("input", updateInjuryPreview));
+  document.getElementById("injury-new").addEventListener("click", () => openInjuryForm(null));
+  document.getElementById("injury-end-today").addEventListener("click", () => {
+    const f = injuryForm.elements;
+    f.unit.value = "1";
+    f.duration.value = Math.round((parse(state.today) - parse(f.start_date.value)) / 86400000) + 1;
+    updateInjuryPreview();
+  });
+
+  async function saveInjury(body, id) {
+    if (id) await api(`/api/injuries/${id}`, { method: "PUT", body: JSON.stringify(body) });
+    else await api("/api/injuries", { method: "POST", body: JSON.stringify(body) });
+  }
+  injuryForm.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = injuryForm.elements;
+    const end = addDays(parse(f.start_date.value), injuryDays() - 1);
+    const body = {
+      title: f.title.value, start_date: f.start_date.value, end_date: iso(end),
+      allowed: f.allowed.value, return_weeks: f.return_weeks.value ? Number(f.return_weeks.value) : null,
+      notes: f.notes.value || null,
+    };
+    try {
+      await saveInjury(body, f.id.value);
+      injuryDialog.close();
+      await reload();
+    } catch (err) {
+      const box = document.getElementById("injury-error");
+      box.textContent = err.message;
+      box.hidden = false;
+    }
+  });
+  document.getElementById("injury-delete").addEventListener("click", async () => {
+    const id = injuryForm.elements.id.value;
+    if (!id || !confirm(`„${injuryForm.elements.title.value}“ löschen? Der Plan wird ohne diese Pause neu berechnet.`)) return;
+    await api(`/api/injuries/${id}`, { method: "DELETE" });
+    injuryDialog.close();
+    await reload();
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-edit-injury]");
+    if (!b) return;
+    const injury = state.injuries.find((i) => String(i.id) === b.dataset.editInjury);
+    if (injury) openInjuryForm(injury);
   });
 
   // --- Verfügbarkeit -----------------------------------------------------------
@@ -264,12 +400,15 @@
           return `<button class="cal-item plan${cross ? " cross" : ""}${p.missed ? " missed" : ""}" data-workout="${ref}" style="--intensity:${RAMP[INTENSITY[p.kind] ?? 1]}">
             <span class="ci-title">${cross ? `<span class="sport">${cross}</span>` : ""}${esc(cross ? p.title.replace(/^(Rudern|Laufen): /, "") : p.title)}</span><span class="ci-meta">${p.missed ? "verpasst · " : ""}${fmtH(p.hours)} · ${p.tss} TSS</span></button>`;
         }).join("");
-        const empty = !events && !acts && !plans && !isPast ? `<button class="cal-add" data-new-event-date="${key}" title="Nebenevent an diesem Tag anlegen">+</button>` : "";
-        cells.push(`<div class="cal-day${inMonth ? "" : " other"}${key === today ? " today" : ""}${isPast ? " past" : ""}">
-          <div class="cal-date">${parse(key).getDate()}</div>${events}${acts}${plans}${empty}</div>`);
+        const inj = day.injury;
+        const injTag = inj ? `<button class="cal-item inj ${inj.status === "pause" ? "inj-pause" : "inj-return"}" data-edit-injury="${inj.id}"
+            title="${esc(inj.title)} – bearbeiten">${inj.status === "pause" ? "Pause" : `Wiedereinstieg ${inj.step}/${inj.weeks}`}</button>` : "";
+        const empty = !events && !acts && !plans && !inj && !isPast ? `<button class="cal-add" data-new-event-date="${key}" title="Nebenevent an diesem Tag anlegen">+</button>` : "";
+        cells.push(`<div class="cal-day${inMonth ? "" : " other"}${key === today ? " today" : ""}${isPast ? " past" : ""}${inj ? " injured-" + inj.status : ""}">
+          <div class="cal-date">${parse(key).getDate()}</div>${injTag}${events}${acts}${plans}${empty}</div>`);
       }
       const sum = [];
-      if (week) sum.push(`<span class="phase phase-${week.phase.toLowerCase()}">${esc(week.phase)}</span>`,
+      if (week) sum.push(`<span class="phase phase-${week.phase.toLowerCase()}"${week.note ? ` title="${esc(week.note)}"` : ""}>${esc(week.phase)}</span>`,
         `<span>Plan ${fmtH(week.planned_hours)}</span><span>${nf0.format(week.planned_tss)} TSS</span>`);
       if (actualH > 0) sum.push(`<span class="muted">Ist ${fmtH(actualH)}</span><span class="muted">${nf0.format(actualTss)} TSS</span>`);
       html += `<div class="cal-week">${sum.join("")}</div>${cells.join("")}`;
@@ -382,6 +521,8 @@
     "Tapering": "Umfang reduzieren, kurz und knackig",
     "Event": "Vorbelastung, dann los",
     "Regeneration": "locker, viel Ruhe",
+    "Verletzung": "Pause – Heilung hat Vorrang",
+    "Wiedereinstieg": "Umfang stufenweise von 40 auf 90 %, Intensität erst am Ende",
   };
   const LABEL_W = 96;
   const ROW = { month: 0, phase: 22, deload: 64, events: 92, ctl: 188 };
@@ -435,8 +576,9 @@
       const x = xOf(w.start);
       const ctl = proj[w.start] ? ` · CTL ${nf0.format(proj[w.start].ctl)}` : "";
       const tip = `Woche ab ${fmtShort(w.start)} · ${w.phase} · Plan ${fmtH(w.planned_hours)}, ${nf0.format(w.planned_tss)} TSS${ctl}${w.note ? "\n" + w.note : ""}`;
-      const cls = w.phase === "Entlastung" ? "s-week deload" : w.note ? "s-week shifted" : "s-week";
-      parts.push(`<button class="${cls}" data-month="${w.start}" style="left:${x + 1}px;width:${7 * dayW - 2}px" title="${esc(tip)}">${w.phase === "Entlastung" ? "E" : w.note ? "↷" : ""}</button>`);
+      const shifted = w.note && w.note.includes("verschoben");
+      const cls = w.phase === "Entlastung" ? "s-week deload" : shifted ? "s-week shifted" : "s-week";
+      parts.push(`<button class="${cls}" data-month="${w.start}" style="left:${x + 1}px;width:${7 * dayW - 2}px" title="${esc(tip)}">${w.phase === "Entlastung" ? "E" : shifted ? "↷" : ""}</button>`);
     });
 
     // Events in Spuren, damit sich nahe Termine nicht überdecken
@@ -583,11 +725,14 @@
   document.addEventListener("tp:assignment", () => { renderOpenAssignments(); renderCalendar(); });
 
   async function reload() {
-    [state.plan, state.events] = await Promise.all([api("/api/plan"), api("/api/events")]);
+    let injuries;
+    [state.plan, state.events, injuries] = await Promise.all([api("/api/plan"), api("/api/events"), api("/api/injuries")]);
+    state.injuries = injuries.injuries;
     state.today = state.plan.context.today;
     if (!state.month) { state.month = parse(state.today); state.month.setDate(1); }
     renderStatus();
     renderEvents();
+    renderInjuries();
     renderSeason();
     await Promise.all([renderCalendar(), renderProjection(), renderOpenAssignments()]);
   }

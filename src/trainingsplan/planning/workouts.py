@@ -10,6 +10,7 @@ from __future__ import annotations
 # Belastung pro Stunde je Einheitstyp (TSS/h, entspricht IF² · 100)
 TSS_PER_HOUR = {
     "rest": 0,
+    "injury": 0,
     "recovery": 30,
     "openers": 45,
     "endurance": 50,

@@ -4,12 +4,13 @@ from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trainingsplan.config import get_settings
 from trainingsplan.planning.fit_workout import build_fit, file_name, find_device_dir, send_to_device
+from trainingsplan.planning.planner import INJURY_ALLOWED
 from trainingsplan.planning.service import (
     MAX_MAIN_EVENTS,
     calendar,
@@ -19,10 +20,11 @@ from trainingsplan.planning.service import (
     planned_dict,
     set_availability,
     set_options,
+    to_plan_injury,
 )
 from trainingsplan.planning.steps import Repeat, total_seconds, workout_steps
 from trainingsplan.storage.db import session_scope
-from trainingsplan.storage.models import Event, EventPriority, PlannedWorkout
+from trainingsplan.storage.models import Event, EventPriority, Injury, PlannedWorkout
 
 router = APIRouter(prefix="/api")
 DbSession = Annotated[Session, Depends(session_scope)]
@@ -104,6 +106,104 @@ def delete_event(event_id: int, db: DbSession) -> None:
     if event is None:
         raise HTTPException(status_code=404, detail="Event nicht gefunden")
     db.delete(event)
+    db.commit()
+
+
+# --- Verletzungen -------------------------------------------------------------------
+
+
+class InjuryIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    start_date: date
+    end_date: date
+    allowed: Literal["rest", "mobility", "bike"] = "rest"
+    return_weeks: int | None = Field(default=None, ge=1, le=12)
+    notes: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def strip(cls, v: str) -> str:
+        return v.strip()
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.end_date < self.start_date:
+            raise ValueError("Das Ende der Pause liegt vor dem Beginn")
+        if (self.end_date - self.start_date).days > 366:
+            raise ValueError("Pausen über ein Jahr bitte in Abschnitten eintragen")
+        return self
+
+
+def _injury_dict(i: Injury) -> dict:
+    p = to_plan_injury(i)
+    today = date.today()
+    return {
+        "id": i.id,
+        "title": i.title,
+        "start_date": i.start_date.isoformat(),
+        "end_date": i.end_date.isoformat(),
+        "pause_days": p.pause_days,
+        "allowed": i.allowed,
+        "allowed_label": INJURY_ALLOWED.get(i.allowed, i.allowed),
+        "return_weeks": i.return_weeks,
+        "return_weeks_effective": p.weeks_back,
+        "return_end": p.return_end.isoformat(),
+        "current_step": p.return_step(today),
+        "notes": i.notes,
+    }
+
+
+def _check_overlap(db: Session, data: InjuryIn, exclude_id: int | None = None) -> None:
+    query = select(Injury).where(
+        Injury.start_date <= data.end_date, Injury.end_date >= data.start_date
+    )
+    if exclude_id:
+        query = query.where(Injury.id != exclude_id)
+    other = db.scalars(query).first()
+    if other:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Überschneidet sich mit „{other.title}“ – bitte diese Pause anpassen.",
+        )
+
+
+@router.get("/injuries")
+def list_injuries(db: DbSession) -> dict:
+    return {
+        "injuries": [
+            _injury_dict(i) for i in db.scalars(select(Injury).order_by(Injury.start_date))
+        ],
+        "allowed": INJURY_ALLOWED,
+    }
+
+
+@router.post("/injuries", status_code=201)
+def create_injury(data: InjuryIn, db: DbSession) -> dict:
+    _check_overlap(db, data)
+    injury = Injury(**data.model_dump())
+    db.add(injury)
+    db.commit()
+    return _injury_dict(injury)
+
+
+@router.put("/injuries/{injury_id}")
+def update_injury(injury_id: int, data: InjuryIn, db: DbSession) -> dict:
+    injury = db.get(Injury, injury_id)
+    if injury is None:
+        raise HTTPException(status_code=404, detail="Verletzung nicht gefunden")
+    _check_overlap(db, data, exclude_id=injury_id)
+    for key, value in data.model_dump().items():
+        setattr(injury, key, value)
+    db.commit()
+    return _injury_dict(injury)
+
+
+@router.delete("/injuries/{injury_id}", status_code=204)
+def delete_injury(injury_id: int, db: DbSession) -> None:
+    injury = db.get(Injury, injury_id)
+    if injury is None:
+        raise HTTPException(status_code=404, detail="Verletzung nicht gefunden")
+    db.delete(injury)
     db.commit()
 
 
