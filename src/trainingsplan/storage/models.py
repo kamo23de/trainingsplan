@@ -237,7 +237,10 @@ class BodyMeasurement(Base):
     rest_hr_bpm: Mapped[int | None] = mapped_column(Integer)
     systolic_mmhg: Mapped[int | None] = mapped_column(Integer)
     diastolic_mmhg: Mapped[int | None] = mapped_column(Integer)
+    body_fat_pct: Mapped[float | None] = mapped_column(Float)
     note: Mapped[str | None] = mapped_column(Text)
+    # Felder, die aus Garmin stammen (kommagetrennt); eigene Einträge haben Vorrang
+    garmin_fields: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

@@ -72,6 +72,39 @@ def garmin_check() -> None:
         typer.echo(f"Beispiel: {first.get('startTimeLocal')} – {first.get('activityName')}")
 
 
+@app.command("garmin-health-sync")
+def garmin_health_sync(
+    since: datetime = typer.Option(
+        None, formats=["%Y-%m-%d"], help="Ab Datum; Standard: Beginn des Historienzeitraums"
+    ),
+) -> None:
+    """Holt Gewicht (mit Körperfett) und Ruhepuls aus Garmin in die Messwerte.
+
+    Für den Rückblick einmalig ausführen; danach erledigt das `sync` laufend.
+    Selbst eingetragene Werte bleiben unverändert.
+    """
+    from trainingsplan.ingest.importer import history_cutoff
+    from trainingsplan.sources.garmin_api import GarminAuthError, _with_retry, open_client
+    from trainingsplan.sources.garmin_health import apply_health, fetch_health
+    from trainingsplan.storage.db import get_sessionmaker, init_db
+
+    settings = get_settings()
+    init_db()
+    start = (since or history_cutoff(settings)).date()
+    end = datetime.now(UTC).date()
+    try:
+        client = open_client()
+    except GarminAuthError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"Rufe Gewicht und Ruhepuls ab {start:%d.%m.%Y} ab …")
+    with client, get_sessionmaker()() as db:
+        weights, rhr = fetch_health(client, start, end, _with_retry)
+        stats = apply_health(db, weights, rhr)
+        db.commit()
+    typer.echo(f"Fertig: {stats.summary()}")
+
+
 @app.command("garmin-health-check")
 def garmin_health_check(
     days: int = typer.Option(30, help="Zeitraum in Tagen bis heute"),
@@ -307,11 +340,26 @@ def sync(
                 if i % 25 == 0:
                     db.commit()
                     say(f"… {i}/{len(summaries)}")
+            db.commit()
+            # Gewicht und Ruhepuls: mindestens die letzten 14 Tage, Fehler brechen nicht ab
+            health_note = ""
+            try:
+                from trainingsplan.sources.garmin_api import _with_retry
+                from trainingsplan.sources.garmin_health import apply_health, fetch_health
+
+                today = datetime.now(UTC).date()
+                h_start = min(start_date, today - timedelta(days=13))
+                health = apply_health(db, *fetch_health(client, h_start, today, _with_retry))
+                db.commit()
+                health_note = f"; {health.summary()}"
+            except Exception as exc:
+                db.rollback()
+                health_note = f"; Gewicht/Ruhepuls nicht abrufbar ({exc})"
         db.commit()
         _score_new_activities(db, first_new)
 
     stamp = f"{datetime.now():%Y-%m-%d %H:%M} sync: " if quiet else "Fertig: "
-    typer.echo(f"{stamp}{stats.summary()}")
+    typer.echo(f"{stamp}{stats.summary()}{health_note}")
     for err in stats.errors[:10]:
         typer.echo(f"  Fehler: {err}", err=True)
     if stats.errors:

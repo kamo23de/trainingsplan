@@ -425,10 +425,11 @@ window.TP_INFO = {
     title: "Messungen eintragen",
     body: `<p><strong>Taillenumfang:</strong> stehend, entspannt ausgeatmet, auf Höhe des
       Bauchnabels, Maßband waagerecht. Alle paar Wochen reicht.</p>
-      <p><strong>Ruhepuls:</strong> morgens nach dem Aufwachen im Liegen, oder den
-      Ruhepuls aus Garmin Connect übernehmen. Für das Modell zählt der jüngste Wert.</p>
-      <p><strong>Blutdruck:</strong> wie bei deinen Garmin-Einträgen; mehrere Messungen
-      werden über 30 Tage gemittelt.</p>
+      <p><strong>Gewicht und Ruhepuls</strong> kommen beim Sync automatisch aus Garmin
+      (Waage bzw. Uhr). Für das Modell zählt der Ruhepuls als Mittel der letzten 7 Tage.
+      Trägst du selbst einen Wert ein, hat er Vorrang und wird nicht überschrieben.</p>
+      <p><strong>Blutdruck:</strong> Garmin gibt ihn über die Schnittstelle nicht heraus –
+      bitte hier eintragen. Mehrere Messungen werden über 30 Tage gemittelt.</p>
       <p>Trägst du am selben Tag mehrmals etwas ein, werden die Werte zusammengeführt.</p>`,
   },
   fa_bp: {

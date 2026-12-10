@@ -81,12 +81,19 @@ def add_measurement(data: MeasurementIn, db: DbSession) -> dict:
     if m is None:
         m = BodyMeasurement(day=data.day)
         db.add(m)
-    for name in (*MEASURE_FIELDS, "note"):
-        value = getattr(data, name)
-        if value is not None:
-            setattr(m, name, value)
+    entered = [name for name in (*MEASURE_FIELDS, "note") if getattr(data, name) is not None]
+    for name in entered:
+        setattr(m, name, getattr(data, name))
+    _mark_manual(m, entered)
     db.commit()
     return measurement_dict(m)
+
+
+def _mark_manual(m: BodyMeasurement, names) -> None:
+    """Selbst eingetragene Werte gelten nicht mehr als Garmin-Werte – der nächste
+    Sync überschreibt sie dann nicht."""
+    garmin = set(filter(None, (m.garmin_fields or "").split(","))) - set(names)
+    m.garmin_fields = ",".join(sorted(garmin)) or None
 
 
 @router.put("/measurements/{measurement_id}")
@@ -102,8 +109,10 @@ def replace_measurement(measurement_id: int, data: MeasurementIn, db: DbSession)
     if other:
         raise HTTPException(status_code=409, detail="Für diesen Tag gibt es schon eine Messung")
     m.day = data.day
+    changed = [n for n in (*MEASURE_FIELDS, "note") if getattr(m, n) != getattr(data, n)]
     for name in (*MEASURE_FIELDS, "note"):
         setattr(m, name, getattr(data, name))
+    _mark_manual(m, changed)
     db.commit()
     return measurement_dict(m)
 

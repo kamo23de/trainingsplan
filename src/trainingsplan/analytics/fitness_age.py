@@ -236,9 +236,18 @@ def weight_on(db: Session, day: date) -> tuple[float | None, str | None, date | 
 
 
 def rest_hr_on(db: Session, day: date) -> tuple[int | None, date | None]:
+    """Ruhepuls: Mittel der Messungen in den 7 Tagen bis zur jüngsten Messung (glättet
+    die täglichen Garmin-Werte), sonst Wert aus den Leistungsschwellen."""
     value, when = latest_measure(db, BodyMeasurement.rest_hr_bpm, day)
     if value:
-        return value, when
+        values = db.scalars(
+            select(BodyMeasurement.rest_hr_bpm).where(
+                BodyMeasurement.day > when - timedelta(days=7),
+                BodyMeasurement.day <= when,
+                BodyMeasurement.rest_hr_bpm.is_not(None),
+            )
+        ).all()
+        return round(sum(values) / len(values)), when
     row = db.execute(
         select(AthleteThreshold.rest_hr_bpm, AthleteThreshold.valid_from)
         .where(AthleteThreshold.rest_hr_bpm.is_not(None), AthleteThreshold.valid_from <= day)
@@ -427,7 +436,9 @@ def measurement_dict(m: BodyMeasurement) -> dict:
         "rest_hr_bpm": m.rest_hr_bpm,
         "systolic_mmhg": m.systolic_mmhg,
         "diastolic_mmhg": m.diastolic_mmhg,
+        "body_fat_pct": m.body_fat_pct,
         "note": m.note,
+        "garmin_fields": [f for f in (m.garmin_fields or "").split(",") if f],
     }
 
 
