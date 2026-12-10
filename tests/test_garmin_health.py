@@ -104,3 +104,132 @@ def test_cli_health_check(monkeypatch, tmp_path):
     assert "✓ Blutdruck (Zeitraum): ok" in result.output
     assert "Blutdruck ist über die API abrufbar" in result.output
     assert "Rohantworten gespeichert" in result.output
+
+
+# --- Import -----------------------------------------------------------------------
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import select  # noqa: E402
+
+from trainingsplan.sources.garmin_health import (  # noqa: E402
+    apply_health,
+    fetch_health,
+    parse_resting_hr,
+    parse_weights,
+)
+from trainingsplan.storage.db import get_sessionmaker, init_db  # noqa: E402
+from trainingsplan.storage.models import BodyMeasurement  # noqa: E402
+
+WEIGHT_PAYLOAD = {
+    "dailyWeightSummaries": [
+        {
+            "summaryDate": "2026-11-29",
+            "latestWeight": {
+                "samplePk": 2,
+                "calendarDate": "2026-11-29",
+                "weight": 76230.0,
+                "bodyFat": 25.3,
+                "timestampGMT": 1764400000000,
+            },
+            "allWeightMetrics": [
+                {
+                    "samplePk": 1,
+                    "calendarDate": "2026-11-29",
+                    "weight": 76900.0,
+                    "timestampGMT": 1764390000000,
+                },
+                {
+                    "samplePk": 2,
+                    "calendarDate": "2026-11-29",
+                    "weight": 76230.0,
+                    "bodyFat": 25.3,
+                    "timestampGMT": 1764400000000,
+                },
+            ],
+        },
+        {
+            "summaryDate": "2026-11-27",
+            "latestWeight": {"samplePk": 3, "calendarDate": "2026-11-27", "weight": 76600.0},
+        },
+    ]
+}
+SUMMARY_PAYLOAD = {
+    "data": [
+        {
+            "calendarDate": "2026-12-08",
+            "heartRate": {"minValue": 44, "maxValue": 150, "restingValue": 47},
+        },
+        {"calendarDate": "2026-12-09", "heartRate": {"restingValue": None}},
+        {"calendarDate": "2026-12-10", "heartRate": {"restingValue": 49}},
+    ]
+}
+
+
+def test_parse_weights_takes_last_weighing_in_kg():
+    w = parse_weights(WEIGHT_PAYLOAD)
+    assert w[date(2026, 11, 29)] == {"weight_kg": 76.2, "body_fat_pct": 25.3}
+    assert w[date(2026, 11, 27)] == {"weight_kg": 76.6}
+
+
+def test_parse_resting_hr_skips_missing_days():
+    assert parse_resting_hr(SUMMARY_PAYLOAD) == {date(2026, 12, 8): 47, date(2026, 12, 10): 49}
+
+
+def test_fetch_health_in_chunks(monkeypatch):
+    import trainingsplan.sources.garmin_health as gh
+
+    monkeypatch.setattr(gh, "PAUSE_S", 0)
+    calls = []
+
+    class C:
+        def get_weight_measurements(self, a, b):
+            calls.append(("w", a, b))
+            return WEIGHT_PAYLOAD
+
+        def get_daily_summaries(self, a, b):
+            calls.append(("s", a, b))
+            return SUMMARY_PAYLOAD
+
+    weights, rhr = fetch_health(C(), date(2026, 9, 1), date(2026, 12, 10))
+    assert len([c for c in calls if c[0] == "w"]) == 2  # 101 Tage in 90er-Abschnitten
+    assert len([c for c in calls if c[0] == "s"]) == 4  # 28er-Abschnitte
+    assert calls[-1][2] == date(2026, 12, 10)
+    assert weights and rhr
+
+
+def test_apply_health_respects_manual_entries():
+    init_db()
+    with get_sessionmaker()() as db:
+        db.add(BodyMeasurement(day=date(2026, 11, 29), weight_kg=77.0, waist_cm=88))
+        db.commit()
+        stats = apply_health(db, parse_weights(WEIGHT_PAYLOAD), parse_resting_hr(SUMMARY_PAYLOAD))
+        db.commit()
+        rows = {m.day: m for m in db.scalars(select(BodyMeasurement))}
+        manual = rows[date(2026, 11, 29)]
+        assert manual.weight_kg == 77.0  # eigener Wert bleibt
+        assert manual.body_fat_pct == 25.3 and manual.waist_cm == 88
+        assert rows[date(2026, 12, 8)].rest_hr_bpm == 47
+        assert rows[date(2026, 11, 27)].garmin_fields == "weight_kg"
+        assert stats.weight == 1 and stats.rest_hr == 2 and stats.kept_manual == 1
+
+        # Zweiter Lauf mit geänderten Werten aktualisiert nur Garmin-Felder
+        again = apply_health(db, {date(2026, 11, 27): {"weight_kg": 76.4}}, {date(2026, 12, 8): 46})
+        db.commit()
+        assert rows[date(2026, 11, 27)].weight_kg == 76.4
+        assert rows[date(2026, 12, 8)].rest_hr_bpm == 46
+        assert again.weight == 1 and again.rest_hr == 1
+
+
+def test_manual_correction_stops_garmin_updates():
+    init_db()
+    with get_sessionmaker()() as db:
+        apply_health(db, {}, {date(2026, 12, 8): 47})
+        db.commit()
+    with TestClient(__import__("trainingsplan.web.app", fromlist=["app"]).app) as client:
+        r = client.post("/api/measurements", json={"day": "2026-12-08", "rest_hr_bpm": 50})
+        assert r.json()["garmin_fields"] == []
+    with get_sessionmaker()() as db:
+        apply_health(db, {}, {date(2026, 12, 8): 45})
+        db.commit()
+        m = db.scalar(select(BodyMeasurement))
+        assert m.rest_hr_bpm == 50

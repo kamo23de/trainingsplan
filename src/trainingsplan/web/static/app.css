@@ -420,3 +420,6 @@ dialog#workout-dialog.wide { width: min(52rem, calc(100% - 2rem)); max-height: c
 .lg-return { border: 1px solid var(--status-warn); background: color-mix(in srgb, var(--status-warn) 25%, transparent); }
 .s-phase.phase-verletzung { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--status-bad) 10%, var(--surface-1)) 0 6px, color-mix(in srgb, var(--status-bad) 22%, var(--surface-1)) 6px 8px); }
 .s-phase.phase-wiedereinstieg { background: color-mix(in srgb, var(--status-warn) 20%, var(--surface-1)); }
+.src-tag { display: inline-block; margin-left: .25rem; padding: 0 .3rem; border-radius: .25rem; font-size: .65rem; font-weight: 700;
+  color: var(--text-secondary); border: 1px solid var(--border); vertical-align: middle; }
+.small-note { font-size: .8rem; margin: .2rem 0 .5rem; }

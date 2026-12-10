@@ -246,16 +246,21 @@
   function renderTable() {
     const ms = data.measurements;
     const cell = (v, d = 1) => (v == null ? "" : d ? nf1.format(v) : nf0.format(v));
+    const g = (m, f) => (m.garmin_fields.includes(f) && m[f] != null ? ' <span class="src-tag" title="aus Garmin übernommen">G</span>' : "");
     document.getElementById("table-measures").innerHTML = ms.length
-      ? `<thead><tr><th>Datum</th><th class="num">Gewicht</th><th class="num">Taille</th><th class="num">Ruhepuls</th><th class="num">Blutdruck</th><th>Notiz</th><th></th></tr></thead>
+      ? `<thead><tr><th>Datum</th><th class="num">Gewicht</th><th class="num">Körperfett</th><th class="num">Taille</th><th class="num">Ruhepuls</th><th class="num">Blutdruck</th><th>Notiz</th><th></th></tr></thead>
          <tbody>${ms.map((m) => `<tr>
-           <td>${fmtDate(m.day)}</td><td class="num">${cell(m.weight_kg)}</td><td class="num">${cell(m.waist_cm)}</td>
-           <td class="num">${cell(m.rest_hr_bpm, 0)}</td>
+           <td>${fmtDate(m.day)}</td><td class="num">${cell(m.weight_kg)}${g(m, "weight_kg")}</td>
+           <td class="num">${m.body_fat_pct == null ? "" : nf1.format(m.body_fat_pct) + " %"}</td>
+           <td class="num">${cell(m.waist_cm)}</td>
+           <td class="num">${cell(m.rest_hr_bpm, 0)}${g(m, "rest_hr_bpm")}</td>
            <td class="num">${m.systolic_mmhg ? `${m.systolic_mmhg}/${m.diastolic_mmhg}` : ""}</td>
            <td>${esc(m.note || "")}</td>
            <td><button class="btn danger small" data-delete="${m.id}" aria-label="Eintrag vom ${fmtDate(m.day)} löschen">Löschen</button></td>
          </tr>`).join("")}</tbody>`
       : `<tbody><tr><td class="muted">Noch keine Einträge.</td></tr></tbody>`;
+    const hasGarmin = ms.some((m) => m.garmin_fields.length);
+    document.getElementById("measure-source").hidden = !hasGarmin;
   }
 
   function fillProfile() {

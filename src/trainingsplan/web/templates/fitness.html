@@ -61,7 +61,7 @@
 
   <article class="card">
     <h2>Messung eintragen <button class="info-btn" data-info="fa_measure" aria-label="Erklärung">i</button></h2>
-    <p class="sub">Leere Felder bleiben unverändert. Pro Tag ein Eintrag; spätere Eingaben am selben Tag ergänzen ihn.</p>
+    <p class="sub">Leere Felder bleiben unverändert. Gewicht und Ruhepuls kommen automatisch aus Garmin – hier nur eintragen, wenn du etwas korrigieren willst.</p>
     <form id="measure-form" class="stack-form">
       <div class="form-row">
         <label>Datum <input type="date" name="day" required></label>
@@ -81,7 +81,7 @@
 
   <article class="card wide">
     <h2>Messwerte im Verlauf <button class="info-btn" data-info="fa_bp" aria-label="Erklärung">i</button></h2>
-    <p class="sub">Eigene Einträge. Blutdruck: oberer und unterer Wert</p>
+    <p class="sub">Gewicht und Ruhepuls kommen beim Sync automatisch aus Garmin, Taille und Blutdruck trägst du selbst ein</p>
     <div class="multiples">
       <div><h3>Gewicht (kg)</h3><div class="chart xs" id="chart-weight"></div></div>
       <div><h3>Taillenumfang (cm)</h3><div class="chart xs" id="chart-waist"></div></div>
@@ -90,6 +90,8 @@
     </div>
     <details class="measure-list">
       <summary>Alle Einträge als Tabelle</summary>
+      <p class="muted small-note" id="measure-source" hidden><span class="src-tag">G</span> = aus Garmin übernommen (Gewicht von der Waage, Ruhepuls von der Uhr).
+        Eigene Einträge haben Vorrang und werden beim Sync nicht überschrieben.</p>
       <div class="table-wrap"><table id="table-measures"></table></div>
     </details>
   </article>

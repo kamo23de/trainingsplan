@@ -171,7 +171,18 @@ Einmalig Geburtsdatum und Geschlecht im Profil eintragen; Gewicht, Taille, Ruhep
 Blutdruck regelmäßig als Messung. Der Blutdruck wird über 30 Tage gemittelt und nach den
 Kategorien der ESC-Leitlinie 2024 eingeordnet (Orientierung, keine Diagnose).
 
-Ob Garmin Blutdruck, Gewicht und Ruhepuls über die Personal API herausgibt, prüft
+**Gewicht (mit Körperfett) und Ruhepuls** holt `sync` automatisch aus Garmin (Waage bzw.
+Uhr, mindestens die letzten 14 Tage). Selbst eingetragene Werte haben Vorrang und werden nicht
+überschrieben. Für den Rückblick einmalig:
+
+```sh
+uv run trainingsplan garmin-health-sync              # ab Beginn des Historienzeitraums
+```
+
+**Blutdruck** gibt die Personal API nicht heraus (geprüft: alle bekannten Adressen HTTP 404) –
+er wird auf der Seite von Hand eingetragen.
+
+Was Garmin für Gesundheitsdaten liefert, prüft
 (nur lesend, ohne etwas zu speichern):
 
 ```sh
