@@ -72,6 +72,74 @@ def garmin_check() -> None:
         typer.echo(f"Beispiel: {first.get('startTimeLocal')} – {first.get('activityName')}")
 
 
+@app.command("garmin-health-check")
+def garmin_health_check(
+    days: int = typer.Option(30, help="Zeitraum in Tagen bis heute"),
+    save: bool = typer.Option(
+        False, "--save", help="Rohantworten in data/garmin-health-check.json ablegen"
+    ),
+) -> None:
+    """Prüft, welche Gesundheitsdaten (Blutdruck, Gewicht, Ruhepuls) die Garmin-API liefert.
+
+    Nur lesend: in der Datenbank wird nichts geändert.
+    """
+    import json
+
+    from trainingsplan.sources.garmin_api import GarminAuthError, open_client
+    from trainingsplan.sources.garmin_health import probes, run_probe
+
+    try:
+        client = open_client()
+    except GarminAuthError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    end = date.today()
+    start = end - timedelta(days=days - 1)
+    typer.echo(f"Zeitraum {start:%d.%m.%Y} – {end:%d.%m.%Y}\n")
+    results = []
+    with client:
+        for probe in probes(start, end):
+            r = run_probe(client, probe)
+            results.append(r)
+            mark = {"ok": "✓", "leer": "○"}.get(r.status, "✗")
+            code = f" (HTTP {r.http_status})" if r.http_status and r.http_status != 200 else ""
+            typer.echo(f"{mark} {r.name}: {r.status}{code}")
+            typer.echo(f"    GET {r.request}")
+            if r.status == "ok":
+                latest = f", neuester vom {r.latest}" if r.latest else ""
+                typer.echo(f"    {r.records} Messwerte{latest}")
+                typer.echo(f"    Beispiel: {json.dumps(r.example, ensure_ascii=False)}")
+                typer.echo(f"    Felder: {', '.join(r.fields)}")
+            elif r.status == "leer":
+                typer.echo("    Antwort ohne Messwerte – evtl. keine Daten im Zeitraum")
+            elif r.error:
+                typer.echo(f"    {r.error}")
+            typer.echo("")
+
+    bp = any(r.status == "ok" for r in results if r.name.startswith("Blutdruck"))
+    typer.echo(
+        "Ergebnis: Blutdruck ist über die API abrufbar."
+        if bp
+        else "Ergebnis: Blutdruck kam über keine der geprüften Adressen."
+    )
+    if save:
+        settings = get_settings()
+        path = settings.data_dir / "garmin-health-check.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    r.name: {"request": r.request, "status": r.status, "payload": r.payload}
+                    for r in results
+                },
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
+        typer.echo(f"Rohantworten gespeichert: {path}")
+
+
 def _score_new_activities(db, first_new_id: int) -> None:
     """Bewertet neu importierte Aktivitäten gegen die eingefrorene Tagesplanung."""
     from sqlalchemy import select
