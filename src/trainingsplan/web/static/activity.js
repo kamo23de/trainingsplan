@@ -103,8 +103,13 @@
 
     const tiles = [
       tile(duration(s.moving_time_s), "", `Bewegungszeit · gesamt ${duration(s.elapsed_time_s)}`),
-      tile(nf1.format(s.distance_km), "km", "Distanz"),
-      tile(nf0.format(s.elevation_m), "hm", "Höhenmeter"),
+      s.sport === "rowing"
+        ? tile(s.distance_km ? nf0.format(s.distance_km * 1000) : "–", "m",
+            s.distance_from_summary ? "Distanz (aus Garmin Connect)" : "Distanz")
+        : tile(nf1.format(s.distance_km), "km", s.distance_from_summary ? "Distanz (aus Garmin Connect)" : "Distanz"),
+      s.sport === "rowing"
+        ? tile(s.pace_500m_s ? `${Math.floor(s.pace_500m_s / 60)}:${String(s.pace_500m_s % 60).padStart(2, "0")}` : "–", "/500 m", "Ø Tempo")
+        : tile(nf0.format(s.elevation_m), "hm", "Höhenmeter"),
       tile(s.avg_speed_kmh != null ? nf1.format(s.avg_speed_kmh) : "–", "km/h", "Ø Geschwindigkeit"),
     ];
     if (s.np_w && !s.is_ebike) {

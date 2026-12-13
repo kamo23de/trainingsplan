@@ -72,6 +72,56 @@ def garmin_check() -> None:
         typer.echo(f"Beispiel: {first.get('startTimeLocal')} – {first.get('activityName')}")
 
 
+@app.command("garmin-distances")
+def garmin_distances(
+    since: datetime = typer.Option(
+        None, formats=["%Y-%m-%d"], help="Ab Datum; Standard: Beginn des Historienzeitraums"
+    ),
+) -> None:
+    """Übernimmt in Garmin Connect nachgetragene Distanzen für schon importierte Aktivitäten.
+
+    Betrifft nur Aktivitäten, deren FIT-Datei keine Distanz enthält (z. B. Indoor-Rudern).
+    Einmalig für den Rückblick; danach erledigt das `sync` für die letzten 14 Tage.
+    """
+    from sqlalchemy import select
+
+    from trainingsplan.ingest.importer import history_cutoff
+    from trainingsplan.sources.garmin_api import (
+        GarminAuthError,
+        fill_distance,
+        iter_activities,
+        open_client,
+    )
+    from trainingsplan.storage.db import get_sessionmaker, init_db
+    from trainingsplan.storage.models import Activity
+
+    settings = get_settings()
+    init_db()
+    start = (since or history_cutoff(settings)).date()
+    try:
+        client = open_client()
+    except GarminAuthError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    with client, get_sessionmaker()() as db:
+        summaries = list(iter_activities(client, start, datetime.now(UTC).date()))
+        activities = list(db.scalars(select(Activity)))
+        by_id = {a.source_id: a for a in activities if a.source == "garmin_api"}
+        # Aus dem Garmin-Export importierte Aktivitäten über die Startzeit (UTC) finden
+        by_start = {a.start_time.strftime("%Y-%m-%d %H:%M"): a for a in activities}
+        changed = []
+        for summary in summaries:
+            activity = by_id.get(str(summary.get("activityId"))) or by_start.get(
+                str(summary.get("startTimeGMT", ""))[:16]
+            )
+            if activity and fill_distance(activity, summary):
+                changed.append(activity)
+        db.commit()
+    typer.echo(f"{len(summaries)} Aktivitäten geprüft, {len(changed)} Distanzen übernommen.")
+    for a in changed[-10:]:
+        typer.echo(f"  {a.start_time:%d.%m.%Y} {a.name or a.sport}: {a.distance_m / 1000:.2f} km")
+
+
 @app.command("garmin-health-sync")
 def garmin_health_sync(
     since: datetime = typer.Option(
@@ -273,6 +323,7 @@ def sync(
     from trainingsplan.sources.garmin_api import (
         GarminAuthError,
         download_fit_files,
+        fill_distance,
         iter_activities,
         open_client,
     )
@@ -305,8 +356,13 @@ def sync(
             raise typer.Exit(1) from exc
 
         with client:
-            summaries = list(iter_activities(client, start_date, datetime.now(UTC).date()))
+            # Mindestens 14 Tage zurück: in Garmin Connect nachgetragene Distanzen
+            # (z. B. Indoor-Rudern) werden so auch für schon importierte Einheiten übernommen
+            today = datetime.now(UTC).date()
+            search_from = min(start_date, today - timedelta(days=13))
+            summaries = list(iter_activities(client, search_from, today))
             say(f"{len(summaries)} Aktivitäten gefunden")
+            distances = 0
             for i, summary in enumerate(summaries, start=1):
                 activity_id = summary.get("activityId")
                 if activity_id is None:
@@ -320,6 +376,7 @@ def sync(
                 if existing:
                     if name and not existing.name:
                         existing.name = name  # Namen nachtragen, ohne erneuten Download
+                    distances += fill_distance(existing, summary)
                     stats.add(Outcome.DUPLICATE)
                     continue
                 try:
@@ -337,12 +394,21 @@ def sync(
                         )
                 except Exception as exc:
                     stats.errors.append(f"{activity_id}: {exc}")
+                db.flush()
+                for new in db.scalars(
+                    select(Activity).where(
+                        Activity.source == "garmin_api", Activity.source_id == str(activity_id)
+                    )
+                ):
+                    distances += fill_distance(new, summary)
                 if i % 25 == 0:
                     db.commit()
                     say(f"… {i}/{len(summaries)}")
             db.commit()
             # Gewicht und Ruhepuls: mindestens die letzten 14 Tage, Fehler brechen nicht ab
-            health_note = ""
+            health_note = (
+                f"; {distances} Distanzen aus Garmin Connect übernommen" if distances else ""
+            )
             try:
                 from trainingsplan.sources.garmin_api import _with_retry
                 from trainingsplan.sources.garmin_health import apply_health, fetch_health
@@ -351,10 +417,10 @@ def sync(
                 h_start = min(start_date, today - timedelta(days=13))
                 health = apply_health(db, *fetch_health(client, h_start, today, _with_retry))
                 db.commit()
-                health_note = f"; {health.summary()}"
+                health_note += f"; {health.summary()}"
             except Exception as exc:
                 db.rollback()
-                health_note = f"; Gewicht/Ruhepuls nicht abrufbar ({exc})"
+                health_note += f"; Gewicht/Ruhepuls nicht abrufbar ({exc})"
         db.commit()
         _score_new_activities(db, first_new)
 
