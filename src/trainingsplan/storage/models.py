@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -80,6 +81,8 @@ class Activity(Base):
     device_tss: Mapped[float | None] = mapped_column(Float)  # vom Gerät berechnet, zum Vergleich
     # Profilwerte aus der Datei (user_profile) und beste 5-Minuten-Leistung (für VO2max)
     file_weight_kg: Mapped[float | None] = mapped_column(Float)
+    # Distanz stammt aus Garmin Connect statt aus der Datei (z. B. von Hand nachgetragen)
+    distance_from_summary: Mapped[bool | None] = mapped_column(Boolean, default=False)
     best_5min_w: Mapped[float | None] = mapped_column(Float)
 
     raw_file: Mapped[str | None] = mapped_column(Text)  # Pfad relativ zu data_dir

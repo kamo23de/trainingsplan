@@ -154,6 +154,11 @@ def activity_detail(db: Session, activity: Activity, data_dir: Path) -> dict:
         "avg_speed_kmh": round(activity.distance_m / activity.moving_time_s * 3.6, 1)
         if activity.distance_m and activity.moving_time_s
         else None,
+        # Rudern: Zeit pro 500 m (in Sekunden), wie am Ruderergometer
+        "pace_500m_s": round(activity.moving_time_s / activity.distance_m * 500)
+        if activity.sport == "rowing" and activity.distance_m and activity.moving_time_s
+        else None,
+        "distance_from_summary": bool(activity.distance_from_summary),
         "avg_power_w": _round(activity.avg_power_w),
         "np_w": _round(activity.normalized_power_w),
         "work_kj": _round(activity.work_kj),

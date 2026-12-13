@@ -93,3 +93,86 @@ def test_gives_up_after_retries(monkeypatch):
     with pytest.raises(garmin_api.HttpError):
         garmin_api.download_fit_files(Down(total=1), 7)
     assert len(calls) == 3
+
+
+# --- Distanz aus Garmin Connect ----------------------------------------------------
+
+from trainingsplan.sources.garmin_api import fill_distance, summary_distance_m  # noqa: E402
+from trainingsplan.storage.models import Activity  # noqa: E402
+
+
+def test_summary_distance_ignores_missing_and_zero():
+    assert summary_distance_m({"distance": 4250.0}) == 4250.0
+    assert summary_distance_m({"distance": 0.0}) is None
+    assert summary_distance_m({}) is None
+
+
+def test_fill_distance_for_rowing_without_file_distance():
+    rowing = Activity(sport="rowing", distance_m=0.0)
+    assert fill_distance(rowing, {"distance": 5000.0})
+    assert rowing.distance_m == 5000.0 and rowing.distance_from_summary
+    # erneut geändert in Garmin Connect → aktualisieren
+    assert fill_distance(rowing, {"distance": 5200.0}) and rowing.distance_m == 5200.0
+    # unverändert → nichts zu tun
+    assert not fill_distance(rowing, {"distance": 5200.0})
+
+
+def test_fill_distance_keeps_file_distance():
+    ride = Activity(sport="cycling", distance_m=42000.0, distance_from_summary=False)
+    assert not fill_distance(ride, {"distance": 41950.0})
+    assert ride.distance_m == 42000.0
+    legacy = Activity(sport="cycling", distance_m=None, distance_from_summary=None)
+    assert fill_distance(legacy, {"distance": 1000.0})
+
+
+def test_cli_garmin_distances(monkeypatch):
+    from datetime import UTC, datetime
+
+    from typer.testing import CliRunner
+
+    from trainingsplan import cli
+    from trainingsplan.sources import garmin_api
+    from trainingsplan.storage.db import get_sessionmaker, init_db
+
+    init_db()
+    with get_sessionmaker()() as db:
+        db.add_all(
+            [
+                Activity(
+                    source="garmin_api",
+                    source_id="111",
+                    sport="rowing",
+                    distance_m=0.0,
+                    start_time=datetime(2026, 12, 13, 18, 26, 9, tzinfo=UTC),
+                    content_hash="a",
+                ),
+                Activity(
+                    source="garmin_export",
+                    source_id="x.fit",
+                    sport="rowing",
+                    distance_m=0.0,
+                    start_time=datetime(2026, 11, 29, 14, 16, 48, tzinfo=UTC),
+                    content_hash="b",
+                ),
+            ]
+        )
+        db.commit()
+
+    class Fake:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    summaries = [
+        {"activityId": 111, "distance": 2000.0, "startTimeGMT": "2026-12-13 18:26:09"},
+        {"activityId": 222, "distance": 6500.0, "startTimeGMT": "2026-11-29 14:16:48"},
+    ]
+    monkeypatch.setattr(garmin_api, "open_client", lambda: Fake())
+    monkeypatch.setattr(garmin_api, "iter_activities", lambda c, a, b: iter(summaries))
+    result = CliRunner().invoke(cli.app, ["garmin-distances"])
+    assert result.exit_code == 0, result.output
+    assert "2 Distanzen übernommen" in result.output
+    with get_sessionmaker()() as db:
+        assert sorted(a.distance_m for a in db.query(Activity)) == [2000.0, 6500.0]

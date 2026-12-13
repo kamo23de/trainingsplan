@@ -94,3 +94,30 @@ def download_fit_files(client, activity_id: int | str) -> list[tuple[str, bytes]
             for info in archive.infolist()
             if info.filename.lower().endswith(".fit")
         ]
+
+
+def summary_distance_m(summary: dict) -> float | None:
+    """Distanz laut Garmin Connect (Meter). Enthält auch von Hand nachgetragene Werte –
+    die Originaldatei bleibt dabei unverändert (z. B. Indoor-Rudern ohne Gerätekopplung)."""
+    value = summary.get("distance")
+    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+        return None
+    return float(value)
+
+
+def fill_distance(activity, summary: dict) -> bool:
+    """Übernimmt die Distanz aus Garmin Connect, wenn die FIT-Datei keine hatte.
+
+    Bereits übernommene Werte werden aktualisiert, falls sie in Garmin Connect erneut
+    geändert wurden. Distanzen aus der Datei (z. B. GPS) bleiben unangetastet.
+    """
+    distance = summary_distance_m(summary)
+    if distance is None:
+        return False
+    if activity.distance_m and not activity.distance_from_summary:
+        return False
+    if activity.distance_m == distance:
+        return False
+    activity.distance_m = distance
+    activity.distance_from_summary = True
+    return True
