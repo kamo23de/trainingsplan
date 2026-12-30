@@ -345,6 +345,9 @@
   }
 
   let lastEdited = null;
+  const svg = (paths) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const ICON_EDIT = svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>');
+  const ICON_DELETE = svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>');
 
   function renderTable() {
     // Nur Einträge im gewählten Zeitraum – bei täglichen Garmin-Werten sonst sehr lang
@@ -362,7 +365,10 @@
            <td class="num">${cell(m.rest_hr_bpm, 0)}${g(m, "rest_hr_bpm")}</td>
            <td class="num">${m.systolic_mmhg ? `${m.systolic_mmhg}/${m.diastolic_mmhg}` : ""}</td>
            <td>${esc(m.note || "")}</td>
-           <td><button class="btn small" data-edit="${m.id}" aria-label="Eintrag vom ${fmtDate(m.day)} bearbeiten">Bearbeiten</button></td>
+           <td class="row-actions">
+             <button type="button" class="icon-btn" data-edit="${m.id}" title="Bearbeiten" aria-label="Eintrag vom ${fmtDate(m.day)} bearbeiten">${ICON_EDIT}</button>
+             <button type="button" class="icon-btn danger" data-delete="${m.id}" title="Löschen" aria-label="Eintrag vom ${fmtDate(m.day)} löschen">${ICON_DELETE}</button>
+           </td>
          </tr>`).join("")}</tbody>`
       : `<tbody><tr><td class="muted">Keine Einträge in diesem Zeitraum.</td></tr></tbody>`;
     const hasGarmin = ms.some((m) => m.garmin_fields.length);
@@ -490,11 +496,20 @@
     }
   });
 
-  document.getElementById("table-measures").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-edit]");
-    if (!btn) return;
-    const m = data.measurements.find((x) => x.id === Number(btn.dataset.edit));
-    if (m) openEdit(m);
+  document.getElementById("table-measures").addEventListener("click", async (e) => {
+    const edit = e.target.closest("[data-edit]");
+    if (edit) {
+      const m = data.measurements.find((x) => x.id === Number(edit.dataset.edit));
+      if (m) openEdit(m);
+      return;
+    }
+    const del = e.target.closest("[data-delete]");
+    if (!del) return;
+    const m = data.measurements.find((x) => x.id === Number(del.dataset.delete));
+    const garmin = m && m.garmin_fields.length ? " Werte aus Garmin kommen beim nächsten Sync wieder." : "";
+    if (!window.confirm(`Eintrag vom ${m ? fmtDate(m.day) : ""} löschen?${garmin}`)) return;
+    await fetch(`/api/measurements/${del.dataset.delete}`, { method: "DELETE" });
+    load();
   });
 
   document.addEventListener("click", (e) => {
