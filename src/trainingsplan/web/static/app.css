@@ -600,3 +600,27 @@ dialog#map-dialog::backdrop { background: rgb(0 0 0 / .55); }
 #map-big { flex: 1; min-height: 0; border-radius: .5rem; overflow: hidden; border: 1px solid var(--border); background: var(--grid); }
 #map-big .leaflet-control-attribution { font-size: .7rem; }
 @media (prefers-color-scheme: dark) { #map-big .leaflet-tile-pane { filter: brightness(.85) contrast(1.05); } }
+
+/* Impressum und Entstehung auf der Startseite (angelehnt an die TheoInf-Lernumgebung) */
+.impressum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem 2.5rem; align-items: center;
+  max-width: 60rem; margin: 2.5rem auto 0; box-sizing: border-box; padding: 1.5rem 1.75rem; border-radius: 1rem; border: 1px solid var(--border);
+  background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--surface-1); }
+.impressum .vorspann { margin: 0; font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); font-weight: 600; }
+.impressum h2 { margin: .2rem 0 0; font-size: 1.35rem; color: var(--text-primary); }
+.impressum .haus { margin: .1rem 0 .8rem; color: var(--text-secondary); }
+.impressum p { margin: 0 0 .8rem; line-height: 1.6; color: var(--text-secondary); max-width: 46rem; }
+.impressum .links { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; margin-bottom: 0; }
+.impressum a, .entstehung a { font-weight: 600; color: var(--accent); text-decoration: none; }
+.impressum a:hover, .entstehung a:hover { text-decoration: underline; }
+.impressum-foto img { display: block; width: 12rem; height: 12rem; border-radius: 50%; object-fit: cover;
+  border: 4px solid var(--accent); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25); }
+.entstehung { max-width: 60rem; box-sizing: border-box; margin: 1.25rem auto 2rem; padding: 1.25rem 1.5rem; border-radius: 1rem; border: 1px dashed var(--border); background: var(--surface-1); }
+.entstehung h2 { margin: 0 0 .6rem; font-size: 1.05rem; }
+.entstehung p { margin: 0 0 .7rem; line-height: 1.6; color: var(--text-secondary); max-width: 52rem; }
+.entstehung .fuss { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; font-style: italic; color: var(--text-secondary); }
+.entstehung .fuss a { font-style: normal; }
+@media (max-width: 40rem) {
+  .impressum { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .impressum-foto { order: -1; }
+  .impressum-foto img { width: 9rem; height: 9rem; }
+}
