@@ -212,6 +212,14 @@ abgelegten FIT-Dateien nachlesen (neue Importe bekommen beides automatisch):
 uv run trainingsplan fitness-backfill
 ```
 
+## Karten
+
+Die Strecke einer Aktivität erscheint in der Detailansicht auf einer Karte von
+OpenStreetMap (Leaflet, mitgeliefert unter `static/vendor/leaflet`). Die Kartenkacheln lädt der
+Browser direkt von `tile.openstreetmap.org` – dafür ist eine Internetverbindung nötig, und der
+OSM-Server sieht, welcher Kartenausschnitt abgerufen wird. Ohne Verbindung bleibt die Strecke
+auf grauem Grund sichtbar. Mausrad-Zoom nach einem Klick in die Karte.
+
 ## KI-Assistent
 
 Unter **Einstellungen** (`/einstellungen`) einmalig Anbieter, Adresse, Modell und API-Schlüssel

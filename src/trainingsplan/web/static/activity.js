@@ -162,7 +162,9 @@
       </article>
       <article class="card act-route">
         <h2>Strecke</h2>
-        <div id="act-map">${routeSvg(d.route)}</div>
+        <div id="act-map" class="${hasRoute(d.route) && window.L ? "act-map-osm" : ""}">${hasRoute(d.route) && window.L ? "" : routeSvg(d.route)}</div>
+        ${hasRoute(d.route) ? `<div class="legend-inline"><span><i style="background:${css("--series-3")}"></i>Start</span>
+          <span><i style="background:${css("--series-8")}"></i>Ziel</span></div>` : ""}
       </article>
       ${hasPower && d.power_zones.length ? `<article class="card">
         <h2>Zeit in Leistungszonen ${info("power_zones")}</h2>
@@ -181,6 +183,7 @@
     </div>`;
     body.innerHTML = html;
 
+    drawMap(d.route);
     drawStreams(st, hasPower);
     if (hasPower && d.power_zones.length) drawZones("act-pz", d.power_zones, "W");
     if (d.hr_zones.length) drawZones("act-hz", d.hr_zones, "bpm");
@@ -255,7 +258,37 @@
     charts.push(c);
   }
 
-  // --- Strecke als einfache Linie (ohne Kartenhintergrund, funktioniert offline) --
+  // --- Strecke auf OpenStreetMap-Karte (Leaflet) -------------------------------
+  let map = null;
+  const hasRoute = (points) => Array.isArray(points) && points.length >= 2;
+
+  function drawMap(points) {
+    const el = document.getElementById("act-map");
+    if (!el || !hasRoute(points) || !window.L) return;
+    map = L.map(el, { scrollWheelZoom: false, zoomControl: true, attributionControl: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
+    }).addTo(map);
+    map.attributionControl.setPrefix(false);
+    const line = points.map(([la, lo]) => [la, lo]);
+    // Weißer Rand unter der Linie, damit sie auf jeder Karte lesbar bleibt
+    L.polyline(line, { color: "#fff", weight: 7, opacity: 0.9, interactive: false }).addTo(map);
+    const route = L.polyline(line, { color: css("--series-1"), weight: 4, opacity: 1 }).addTo(map);
+    const dot = (p, color, label) => L.circleMarker(p, {
+      radius: 7, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1,
+    }).bindTooltip(label).addTo(map);
+    dot(line[0], css("--series-3"), "Start");
+    dot(line[line.length - 1], css("--series-8"), "Ziel");
+    map.fitBounds(route.getBounds(), { padding: [16, 16] });
+    // Mausrad erst nach Klick in die Karte, damit der Dialog normal scrollt
+    map.on("click", () => map.scrollWheelZoom.enable());
+    map.on("mouseout", () => map.scrollWheelZoom.disable());
+    // Der Dialog ist beim Zeichnen evtl. noch nicht fertig angeordnet
+    setTimeout(() => { if (map) { map.invalidateSize(); map.fitBounds(route.getBounds(), { padding: [16, 16] }); } }, 60);
+  }
+
+  // --- Strecke als einfache Linie (Rückfall ohne Kartenbibliothek) ------------
   function routeSvg(points) {
     if (!points || points.length < 2) return `<p class="muted">Keine GPS-Daten</p>`;
     const lat0 = points.reduce((s, p) => s + p[0], 0) / points.length;
@@ -274,15 +307,14 @@
         stroke-linejoin="round" stroke-linecap="round"/>
       <circle cx="${sx}" cy="${sy}" r="5" fill="${css("--series-3")}" stroke="${css("--surface-1")}" stroke-width="2"/>
       <circle cx="${ex}" cy="${ey}" r="5" fill="${css("--series-8")}" stroke="${css("--surface-1")}" stroke-width="2"/>
-    </svg>
-    <div class="legend-inline"><span><i style="background:${css("--series-3")}"></i>Start</span>
-      <span><i style="background:${css("--series-8")}"></i>Ziel</span></div>`;
+    </svg>`;
   }
 
   // --- Öffnen / Schließen -----------------------------------------------------
   function dispose() {
     charts.forEach((c) => c.dispose());
     charts = [];
+    if (map) { map.remove(); map = null; }
   }
 
   let currentId = null;
