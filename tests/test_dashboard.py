@@ -141,3 +141,9 @@ def test_activities_list_covers_period(db):
     assert [a["date"] for a in acts] == sorted((a["date"] for a in acts), reverse=True)
     assert {"category", "hours", "km", "elevation_m", "np_w", "plan_score"} <= acts[0].keys()
     assert len(build_dashboard(db, "all", TODAY)["activities"]) == 4
+
+
+def test_last_activity_independent_of_range(db):
+    full = build_dashboard(db, "all", TODAY)["activities"][0]
+    last = build_dashboard(db, "3m", TODAY)["last_activity"]
+    assert last["id"] == full["id"] and last["date"] == full["date"]

@@ -89,7 +89,7 @@ async function loadStartFacts() {
   const fmt = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   try {
     const d = await (await fetch("/api/dashboard?range=1y")).json();
-    const last = d.recent[0];
+    const last = d.last_activity;
     set("facts-history", [nf0.format(d.kpis.activities), d.current.ctl != null ? nf0.format(d.current.ctl) : "–",
       last ? `${fmt(last.date.slice(0, 10))} · ${last.name || last.category}` : "–"]);
   } catch (e) { /* Startseite bleibt ohne Zahlen nutzbar */ }
