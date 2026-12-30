@@ -257,7 +257,7 @@
     e.preventDefault();
     TP.askAI({
       scope: b.dataset.askAi,
-      ref: b.dataset.ref ? Number(b.dataset.ref) : null,
+      ref: Number(b.dataset.ref) > 0 ? Number(b.dataset.ref) : null,
       title: b.dataset.title || "Frag KI",
       subtitle: b.dataset.subtitle || "",
       question: b.dataset.question || null,
@@ -265,6 +265,6 @@
   });
 
   TP.aiButton = (scope, { ref = null, title = "Frag KI", subtitle = "", label = "Frag KI", question = null, cls = "" } = {}) =>
-    `<button type="button" class="btn ai-btn ${cls}" data-ask-ai="${scope}"${ref ? ` data-ref="${ref}"` : ""} data-title="${esc(title)}" data-subtitle="${esc(subtitle)}"${question ? ` data-question="${esc(question)}"` : ""}>
+    `<button type="button" class="btn ai-btn ${cls}" data-ask-ai="${scope}"${Number(ref) > 0 ? ` data-ref="${Number(ref)}"` : ""} data-title="${esc(title)}" data-subtitle="${esc(subtitle)}"${question ? ` data-question="${esc(question)}"` : ""}>
       <span class="ai-spark" aria-hidden="true">✦</span> ${esc(label)}</button>`;
 })();

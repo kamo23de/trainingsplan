@@ -340,3 +340,22 @@ def test_models_api_uses_stored_key(monkeypatch):
             "/api/ai/models", json={"provider": "openai", "url": "http://x/v1", "api_key": "typed"}
         )
         assert seen["key"] == "typed"
+
+
+def test_activity_and_workout_context():
+    init_db()
+    with get_sessionmaker()() as db:
+        _seed(db)
+        act_id = db.scalar(select(Activity.id))
+        ctx = build_context(db, "activity", act_id)
+        assert ctx["aktivitaet"]["summary"]["id"] == act_id
+        assert "streams" not in ctx["aktivitaet"] and "route" not in ctx["aktivitaet"]
+        build_context(db, "planning")  # legt Snapshot an
+        wid = db.scalar(select(PlannedWorkout.id))
+        assert build_context(db, "workout", wid)["gewaehlte_einheit"]["id"] == wid
+        with pytest.raises(ValueError, match="welche Einheit"):
+            build_context(db, "activity", None)
+    with TestClient(app) as c:
+        r = c.get("/api/ai/context", params={"scope": "activity", "ref": act_id})
+        assert r.status_code == 200
+        assert c.get("/api/ai/context", params={"scope": "activity"}).status_code == 422
