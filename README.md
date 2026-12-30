@@ -337,11 +337,12 @@ erhalten: `uv run trainingsplan init-db --reset` und anschließend
 
 ## Versionsnummer
 
-Oben rechts steht z. B. `v0.2.30 (30.12.2026)`: Die letzte Ziffer ist die Nummer des zuletzt
-gemergten Pull Requests, das Datum das Datum dieses Merges. Beides liest die App beim Start aus
-`git log`; ohne Git gilt `__version__` aus `src/trainingsplan/__init__.py`. Die ersten beiden
-Ziffern (`RELEASE_SERIES`) werden von Hand erhöht – bei PR #30 auf 0.2; alle 30 PRs wird
-gefragt, ob die mittlere Ziffer steigen soll (als Nächstes bei PR #60).
+Oben rechts steht z. B. `v0.2.3 (30.12.2026)`. Die mittlere Ziffer wird alle 30 Pull Requests
+erhöht (nach Rückfrage, als Nächstes bei PR #60); die letzte Ziffer zählt die PRs seit dieser
+Erhöhung und beginnt dann wieder bei 0 – also PR-Nummer modulo 30 (PR #30 = 0.2.0,
+PR #33 = 0.2.3). Das Datum ist das Datum des zuletzt gemergten PR. Nummer und Datum liest die App
+beim Start aus `git log`; ohne Git gilt `__version__`. Beim Erhöhen werden in
+`src/trainingsplan/__init__.py` `RELEASE_SERIES` und `SERIES_START_PR` angepasst.
 
 ## Nächste Schritte
 
