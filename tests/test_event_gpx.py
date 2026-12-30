@@ -145,6 +145,8 @@ def test_event_gpx_api_roundtrip():
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["event"]["has_gpx"] and d["event"]["distance_km"] == pytest.approx(200, abs=1)
+        assert d["event"]["distance_km"] == round(d["event"]["distance_km"], 1)
+        assert float(d["event"]["elevation_m"]).is_integer()
         assert "segments" not in d["gpx"] and d["gpx"]["route"]
         assert d["advice"]["goal"]["key"] == "ambitious"  # ohne FTP noch ohne Zeitschätzung
         assert c.get(f"/api/events/{ev['id']}/gpx").content.startswith(b"<?xml")
@@ -160,3 +162,14 @@ def test_event_gpx_api_roundtrip():
         # KI-Kontext für das Event
         ctx = c.get("/api/ai/context", params={"scope": "event", "ref": ev["id"]}).json()["context"]
         assert ctx["gewaehltes_event"]["ziel"] == "Ambitioniert"
+
+
+def test_gpx_values_fit_form_fields():
+    """Übernommene Werte passen ins Formular: km mit 1 Nachkommastelle, hm ganzzahlig."""
+    import re
+    from pathlib import Path
+
+    html = (Path(__file__).parents[1] / "src/trainingsplan/web/templates/planning.html").read_text()
+    for name in ("distance_km", "elevation_m"):
+        m = re.search(rf'name="{name}"[^>]*step="([^"]+)"', html)
+        assert m and m.group(1) == "any"
