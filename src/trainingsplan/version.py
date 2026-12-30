@@ -1,7 +1,8 @@
 """Versionsnummer und Veröffentlichungsdatum für die Kopfzeile.
 
-Die letzte Ziffer ist die Nummer des zuletzt gemergten Pull Requests, das Datum
-das Datum dieses Merge-Commits. Beides kommt aus ``git log`` des Repos, aus dem die
+Die letzte Ziffer zählt die gemergten Pull Requests seit der letzten Erhöhung der
+mittleren Ziffer (PR-Nummer − ``SERIES_START_PR``), das Datum ist das Datum des
+zuletzt gemergten PR. Beides kommt aus ``git log`` des Repos, aus dem die
 App läuft; ohne Git greift ``__version__`` aus dem Paket.
 """
 
@@ -14,7 +15,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
-from trainingsplan import RELEASE_SERIES, __version__
+from trainingsplan import RELEASE_SERIES, SERIES_START_PR, __version__
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _PR = re.compile(r"(?:Merge pull request #|\(#)(\d+)")
@@ -32,7 +33,9 @@ class Release:
         return f"v{self.version}{when}"
 
 
-def parse_log(lines: list[str], series: str = RELEASE_SERIES) -> Release | None:
+def parse_log(
+    lines: list[str], series: str = RELEASE_SERIES, start_pr: int = SERIES_START_PR
+) -> Release | None:
     """Erste Zeile ``JJJJ-MM-TT<TAB>Betreff`` mit PR-Nummer → Release."""
     for line in lines:
         day, _, subject = line.partition("\t")
@@ -42,7 +45,8 @@ def parse_log(lines: list[str], series: str = RELEASE_SERIES) -> Release | None:
                 released = date.fromisoformat(day.strip())
             except ValueError:
                 released = None
-            return Release(f"{series}.{m.group(1)}", released)
+            patch = max(int(m.group(1)) - start_pr, 0)
+            return Release(f"{series}.{patch}", released)
     return None
 
 
