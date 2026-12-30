@@ -20,7 +20,14 @@ from trainingsplan.storage.models import BodyMeasurement
 router = APIRouter(prefix="/api")
 DbSession = Annotated[Session, Depends(session_scope)]
 
-MEASURE_FIELDS = ("weight_kg", "waist_cm", "rest_hr_bpm", "systolic_mmhg", "diastolic_mmhg")
+MEASURE_FIELDS = (
+    "weight_kg",
+    "body_fat_pct",
+    "waist_cm",
+    "rest_hr_bpm",
+    "systolic_mmhg",
+    "diastolic_mmhg",
+)
 
 
 class ProfileIn(BaseModel):
@@ -40,6 +47,7 @@ class ProfileIn(BaseModel):
 class MeasurementIn(BaseModel):
     day: date
     weight_kg: float | None = Field(default=None, ge=30, le=250)
+    body_fat_pct: float | None = Field(default=None, ge=3, le=60)
     waist_cm: float | None = Field(default=None, ge=40, le=200)
     rest_hr_bpm: int | None = Field(default=None, ge=25, le=120)
     systolic_mmhg: int | None = Field(default=None, ge=70, le=250)
@@ -85,6 +93,8 @@ def add_measurement(data: MeasurementIn, db: DbSession) -> dict:
     for name in entered:
         setattr(m, name, getattr(data, name))
     _mark_manual(m, entered)
+    blocked = set(filter(None, (m.blocked_fields or "").split(","))) - set(entered)
+    m.blocked_fields = ",".join(sorted(blocked)) or None
     db.commit()
     return measurement_dict(m)
 
@@ -110,9 +120,15 @@ def replace_measurement(measurement_id: int, data: MeasurementIn, db: DbSession)
         raise HTTPException(status_code=409, detail="Für diesen Tag gibt es schon eine Messung")
     m.day = data.day
     changed = [n for n in (*MEASURE_FIELDS, "note") if getattr(m, n) != getattr(data, n)]
+    garmin = set(filter(None, (m.garmin_fields or "").split(",")))
+    blocked = set(filter(None, (m.blocked_fields or "").split(",")))
+    # Garmin-Werte, die geleert werden, soll der nächste Sync nicht wieder eintragen
+    blocked |= {n for n in changed if n in garmin and getattr(data, n) is None}
+    blocked -= {n for n in MEASURE_FIELDS if getattr(data, n) is not None}
     for name in (*MEASURE_FIELDS, "note"):
         setattr(m, name, getattr(data, name))
     _mark_manual(m, changed)
+    m.blocked_fields = ",".join(sorted(blocked)) or None
     db.commit()
     return measurement_dict(m)
 

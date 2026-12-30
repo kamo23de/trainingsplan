@@ -245,6 +245,7 @@
     try { localStorage.setItem(RANGE_KEY, JSON.stringify(range)); } catch { /* egal */ }
     syncRangeControls();
     renderMeasureCharts();
+    renderTable();
   }
 
   document.getElementById("measure-presets").addEventListener("click", (e) => {
@@ -327,31 +328,95 @@
         el.textContent = `Ø ${f(avg)} · min ${f(Math.min(...vals))} · max ${f(Math.max(...vals))}`;
       }
     };
+    // Klick auf einen Punkt öffnet den Eintrag dieses Tages
+    ["chart-weight", "chart-rhr", "chart-waist", "chart-bp"].forEach((id) => {
+      const c = chart(id);
+      c.off("click");
+      c.on("click", (p) => {
+        const day = String(p.value && p.value[0]).slice(0, 10);
+        const m = data.measurements.find((x) => x.day === day);
+        if (m) openEdit(m);
+      });
+    });
     draw("chart-weight", "stats-weight", [["Gewicht", "weight_kg", 1]], "kg", true);
     draw("chart-rhr", "stats-rhr", [["Ruhepuls", "rest_hr_bpm", 1]], "/min", true);
     draw("chart-waist", "stats-waist", [["Taille", "waist_cm", 1]], "cm");
     draw("chart-bp", "stats-bp", [["oben", "systolic_mmhg", 1], ["unten", "diastolic_mmhg", 2]], "mmHg");
   }
 
+  let lastEdited = null;
+
   function renderTable() {
-    const ms = data.measurements;
+    // Nur Einträge im gewählten Zeitraum – bei täglichen Garmin-Werten sonst sehr lang
+    const [from, to] = rangeBounds();
+    const ms = data.measurements.filter((m) => m.day >= from && m.day <= to);
     const cell = (v, d = 1) => (v == null ? "" : d ? nf1.format(v) : nf0.format(v));
     const g = (m, f) => (m.garmin_fields.includes(f) && m[f] != null ? ' <span class="src-tag" title="aus Garmin übernommen">G</span>' : "");
+    document.getElementById("measure-count").textContent = `(${ms.length})`;
     document.getElementById("table-measures").innerHTML = ms.length
       ? `<thead><tr><th>Datum</th><th class="num">Gewicht</th><th class="num">Körperfett</th><th class="num">Taille</th><th class="num">Ruhepuls</th><th class="num">Blutdruck</th><th>Notiz</th><th></th></tr></thead>
-         <tbody>${ms.map((m) => `<tr>
+         <tbody>${ms.map((m) => `<tr${m.id === lastEdited ? ' class="edited"' : ""}>
            <td>${fmtDate(m.day)}</td><td class="num">${cell(m.weight_kg)}${g(m, "weight_kg")}</td>
-           <td class="num">${m.body_fat_pct == null ? "" : nf1.format(m.body_fat_pct) + " %"}</td>
+           <td class="num">${m.body_fat_pct == null ? "" : nf1.format(m.body_fat_pct) + " %"}${g(m, "body_fat_pct")}</td>
            <td class="num">${cell(m.waist_cm)}</td>
            <td class="num">${cell(m.rest_hr_bpm, 0)}${g(m, "rest_hr_bpm")}</td>
            <td class="num">${m.systolic_mmhg ? `${m.systolic_mmhg}/${m.diastolic_mmhg}` : ""}</td>
            <td>${esc(m.note || "")}</td>
-           <td><button class="btn danger small" data-delete="${m.id}" aria-label="Eintrag vom ${fmtDate(m.day)} löschen">Löschen</button></td>
+           <td><button class="btn small" data-edit="${m.id}" aria-label="Eintrag vom ${fmtDate(m.day)} bearbeiten">Bearbeiten</button></td>
          </tr>`).join("")}</tbody>`
-      : `<tbody><tr><td class="muted">Noch keine Einträge.</td></tr></tbody>`;
+      : `<tbody><tr><td class="muted">Keine Einträge in diesem Zeitraum.</td></tr></tbody>`;
     const hasGarmin = ms.some((m) => m.garmin_fields.length);
     document.getElementById("measure-source").hidden = !hasGarmin;
   }
+
+  // --- Eintrag bearbeiten -------------------------------------------------------
+  const editDialog = document.getElementById("measure-dialog");
+  const editForm = document.getElementById("edit-form");
+  const EDIT_FIELDS = ["weight_kg", "body_fat_pct", "waist_cm", "rest_hr_bpm", "systolic_mmhg", "diastolic_mmhg"];
+
+  function openEdit(m) {
+    const f = editForm.elements;
+    document.getElementById("edit-error").hidden = true;
+    f.id.value = m.id;
+    f.day.value = m.day;
+    f.day.max = todayIso();
+    for (const k of EDIT_FIELDS) f[k].value = m[k] ?? "";
+    f.note.value = m.note || "";
+    let anyGarmin = false;
+    editForm.querySelectorAll("[data-src]").forEach((tag) => {
+      const on = m.garmin_fields.includes(tag.dataset.src) && m[tag.dataset.src] != null;
+      tag.hidden = !on;
+      anyGarmin ||= on;
+    });
+    document.getElementById("edit-garmin-note").hidden = !anyGarmin;
+    document.getElementById("measure-dialog-title").textContent = `Messung vom ${fmtDate(m.day)}`;
+    editDialog.showModal();
+  }
+
+  editDialog.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) editDialog.close();
+  });
+
+  editForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = editForm.elements;
+    const body = { day: f.day.value, note: f.note.value.trim() || null };
+    for (const k of EDIT_FIELDS) body[k] = num(f[k].value);
+    const id = Number(f.id.value);
+    if (await send(`/api/measurements/${id}`, "PUT", body, document.getElementById("edit-error"))) {
+      lastEdited = id;
+      editDialog.close();
+      load();
+    }
+  });
+
+  document.getElementById("edit-delete").addEventListener("click", async () => {
+    const f = editForm.elements;
+    if (!window.confirm(`Eintrag vom ${fmtDate(f.day.value)} löschen? Werte aus Garmin kommen beim nächsten Sync wieder.`)) return;
+    await fetch(`/api/measurements/${f.id.value}`, { method: "DELETE" });
+    editDialog.close();
+    load();
+  });
 
   function fillProfile() {
     const f = document.getElementById("profile-form");
@@ -425,12 +490,11 @@
     }
   });
 
-  document.getElementById("table-measures").addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-delete]");
+  document.getElementById("table-measures").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-edit]");
     if (!btn) return;
-    if (!window.confirm("Diesen Eintrag löschen?")) return;
-    await fetch(`/api/measurements/${btn.dataset.delete}`, { method: "DELETE" });
-    load();
+    const m = data.measurements.find((x) => x.id === Number(btn.dataset.edit));
+    if (m) openEdit(m);
   });
 
   document.addEventListener("click", (e) => {

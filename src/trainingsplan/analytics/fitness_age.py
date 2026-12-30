@@ -439,6 +439,7 @@ def measurement_dict(m: BodyMeasurement) -> dict:
         "body_fat_pct": m.body_fat_pct,
         "note": m.note,
         "garmin_fields": [f for f in (m.garmin_fields or "").split(",") if f],
+        "blocked_fields": [f for f in (m.blocked_fields or "").split(",") if f],
     }
 
 

@@ -288,7 +288,11 @@ def apply_health(db: Session, weights: dict[date, dict], rest_hr: dict[date, int
             m = BodyMeasurement(day=day)
             db.add(m)
         from_garmin = set(filter(None, (m.garmin_fields or "").split(",")))
+        blocked = set(filter(None, (m.blocked_fields or "").split(",")))
         for name, value in values.items():
+            if name in blocked:
+                stats.kept_manual += 1
+                continue
             current = getattr(m, name)
             if current is not None and name not in from_garmin:
                 stats.kept_manual += 1

@@ -244,6 +244,8 @@ class BodyMeasurement(Base):
     note: Mapped[str | None] = mapped_column(Text)
     # Felder, die aus Garmin stammen (kommagetrennt); eigene Einträge haben Vorrang
     garmin_fields: Mapped[str | None] = mapped_column(String(255))
+    # Garmin-Felder, die du bewusst geleert hast – der Sync füllt sie nicht wieder
+    blocked_fields: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
