@@ -398,7 +398,7 @@
           workoutIndex[ref] = { ...p, day: key };
           const cross = CROSS[p.kind];
           return `<button class="cal-item plan${cross ? " cross" : ""}${p.missed ? " missed" : ""}" data-workout="${ref}" style="--intensity:${RAMP[INTENSITY[p.kind] ?? 1]}">
-            <span class="ci-title">${cross ? `<span class="sport">${cross}</span>` : ""}${esc(cross ? p.title.replace(/^(Rudern|Laufen): /, "") : p.title)}</span><span class="ci-meta">${p.missed ? "verpasst · " : ""}${fmtH(p.hours)} · ${p.tss} TSS</span></button>`;
+            <span class="ci-title">${p.adjusted ? `<span class="ai-spark" title="Angepasst: ${esc(p.adjusted)}">✦</span> ` : ""}${cross ? `<span class="sport">${cross}</span>` : ""}${esc(cross ? p.title.replace(/^(Rudern|Laufen): /, "") : p.title)}</span><span class="ci-meta">${p.missed ? "verpasst · " : ""}${fmtH(p.hours)} · ${p.tss} TSS</span></button>`;
         }).join("");
         const inj = day.injury;
         const injTag = inj ? `<button class="cal-item inj ${inj.status === "pause" ? "inj-pause" : "inj-return"}" data-edit-injury="${inj.id}"
@@ -440,12 +440,22 @@
         <div class="tile"><div class="value">${fmtH(w.hours)}</div><div class="label">Dauer</div></div>
         <div class="tile"><div class="value">${w.tss}</div><div class="label">geplante Belastung (TSS)</div></div>
       </div>
+      ${w.adjusted ? `<div class="adjust-note"><span class="ai-spark" aria-hidden="true">✦</span> <strong>Angepasst:</strong> ${esc(w.adjusted)}
+        <button type="button" class="btn small" id="adjust-revert" data-day="${w.day}">Anpassung zurücknehmen</button></div>` : ""}
       ${program || `<p>${esc(w.description)}</p>`}
+      ${w.id && !w.missed && w.day >= state.today ? `<div class="actions ai-inline">${TP.aiButton("workout", { ref: w.id, title: "Frag KI · Einheit", subtitle: `${w.title} · ${fmtDate(w.day)}`, label: "Frag KI zu dieser Einheit" })}</div>` : ""}
       <div id="workout-structure"></div>
       <div class="garmin-box" id="garmin-box"></div>
       <p class="muted">Der Plan wird bei jeder neuen Aktivität und jeder Änderung an Events oder Verfügbarkeit neu berechnet.</p>`;
     workoutDialog.showModal();
     body.scrollTop = 0;
+    const revert = document.getElementById("adjust-revert");
+    if (revert) revert.addEventListener("click", async () => {
+      revert.disabled = true;
+      await fetch(`/api/plan/overrides/${revert.dataset.day}`, { method: "DELETE" });
+      workoutDialog.close();
+      await reload();
+    });
     if (!w.id) return;
     try {
       const [detail, device] = await Promise.all([api(`/api/planned/${w.id}`), api("/api/device")]);
@@ -740,4 +750,6 @@
   renderAvailability();
   renderOptions();
   reload();
+  // KI-Vorschläge übernommen → Plan neu laden
+  window.addEventListener("tp:plan-changed", () => reload());
 })();

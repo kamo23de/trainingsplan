@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     # Nur für Server-Betrieb; lokal liegt der Schlüssel im macOS-Schlüsselbund.
     garmin_api_key: str | None = None
+    # KI-Schlüssel für den Server-Betrieb; lokal im Schlüsselbund (Einstellungen-Seite)
+    ai_api_key: str | None = None
 
     @property
     def raw_dir(self) -> Path:
