@@ -221,7 +221,8 @@ def activity_context(db: Session, ref: int) -> dict:
     if a is None:
         return {"fehler": "Aktivität nicht gefunden"}
     detail = activity_detail(db, a, get_settings().data_dir)
-    keep = {k: v for k, v in detail.items() if k not in ("series", "route", "map", "chart")}
+    # Messreihen und GPS-Spur nie mitsenden
+    keep = {k: v for k, v in detail.items() if k not in ("streams", "route", "raw_file_missing")}
     # Große Listen kürzen (Zonen, Bestwerte bleiben, Messreihen nicht)
     for key in list(keep):
         if isinstance(keep[key], list) and len(keep[key]) > 40:
@@ -268,6 +269,8 @@ def fitness_context(db: Session) -> dict:
 
 
 def build_context(db: Session, scope: str, ref: int | None = None) -> dict:
+    if scope in ("workout", "activity") and not ref:
+        raise ValueError("Für diese Frage fehlt die Angabe, um welche Einheit es geht.")
     if scope == "planning":
         return planning_context(db)
     if scope == "workout" and ref:
