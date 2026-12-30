@@ -330,6 +330,12 @@ def build_dashboard(db: Session, range_key: str = "1y", today: date | None = Non
         "ftp": ftp_history(db, df),
         "activities": attach_scores(db, all_activities(selected)),
         "has_any": len(df) > 0,
+        # Jüngste Aktivität unabhängig vom Zeitraum (Startseite)
+        "last_activity": (
+            _activity_row(df.sort("start_time", descending=True).row(0, named=True))
+            if len(df)
+            else None
+        ),
         "load_basis_counts": {
             k: int(v) for k, v in selected.group_by("load_basis").len().iter_rows()
         }
