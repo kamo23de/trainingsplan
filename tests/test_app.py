@@ -50,3 +50,14 @@ def test_init_db_adds_new_columns_to_existing_tables():
     init_db()
     columns = {c["name"] for c in inspect(engine).get_columns("plan_compliance")}
     assert "needs_confirmation" in columns
+
+
+def test_health_without_git(monkeypatch):
+    """Ohne Git-Historie (z. B. flacher CI-Checkout) fehlt das Datum – kein Fehler."""
+    from trainingsplan.version import Release
+    from trainingsplan.web import app as app_module
+
+    monkeypatch.setattr(app_module, "current_release", lambda: Release("0.2.0", None))
+    with TestClient(app) as client:
+        data = client.get("/health").json()
+    assert data["version"] == "0.2.0" and data["released"] is None
