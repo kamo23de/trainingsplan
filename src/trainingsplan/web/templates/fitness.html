@@ -80,13 +80,27 @@
   </article>
 
   <article class="card wide">
-    <h2>Messwerte im Verlauf <button class="info-btn" data-info="fa_bp" aria-label="Erklärung">i</button></h2>
+    <div class="card-head measure-head">
+      <h2>Messwerte im Verlauf <button class="info-btn" data-info="fa_bp" aria-label="Erklärung">i</button></h2>
+      <div class="measure-range">
+        <div class="segmented" role="group" aria-label="Zeitraum" id="measure-presets">
+          <button type="button" data-months="1">1 Monat</button>
+          <button type="button" data-months="3">3 Monate</button>
+          <button type="button" data-months="6">6 Monate</button>
+          <button type="button" data-months="12">1 Jahr</button>
+          <button type="button" data-months="24">2 Jahre</button>
+          <button type="button" data-months="all">Alles</button>
+        </div>
+        <label class="range-dates">von <input type="date" id="measure-from"></label>
+        <label class="range-dates">bis <input type="date" id="measure-to"></label>
+      </div>
+    </div>
     <p class="sub">Gewicht und Ruhepuls kommen beim Sync automatisch aus Garmin, Taille und Blutdruck trägst du selbst ein</p>
-    <div class="multiples">
-      <div><h3>Gewicht (kg)</h3><div class="chart xs" id="chart-weight"></div></div>
-      <div><h3>Taillenumfang (cm)</h3><div class="chart xs" id="chart-waist"></div></div>
-      <div><h3>Ruhepuls (/min)</h3><div class="chart xs" id="chart-rhr"></div></div>
-      <div><h3>Blutdruck (mmHg)</h3><div class="chart xs" id="chart-bp"></div></div>
+    <div class="multiples measure-charts">
+      <div><h3>Gewicht (kg) <span class="m-stats" id="stats-weight"></span></h3><div class="chart m-chart" id="chart-weight"></div></div>
+      <div><h3>Ruhepuls (/min) <span class="m-stats" id="stats-rhr"></span></h3><div class="chart m-chart" id="chart-rhr"></div></div>
+      <div><h3>Taillenumfang (cm) <span class="m-stats" id="stats-waist"></span></h3><div class="chart m-chart" id="chart-waist"></div></div>
+      <div><h3>Blutdruck (mmHg) <span class="m-stats" id="stats-bp"></span></h3><div class="chart m-chart" id="chart-bp"></div></div>
     </div>
     <details class="measure-list">
       <summary>Alle Einträge als Tabelle</summary>

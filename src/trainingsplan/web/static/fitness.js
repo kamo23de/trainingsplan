@@ -216,31 +216,121 @@
     }, true);
   }
 
+  // Zeitraum für die Messwert-Diagramme: Voreinstellung oder eigenes Von/Bis
+  const RANGE_KEY = "tp.fitness.measureRange";
+  let range = { months: "3", from: null, to: null };
+  try { range = { ...range, ...JSON.parse(localStorage.getItem(RANGE_KEY) || "{}") }; } catch { /* egal */ }
+
+  function rangeBounds() {
+    const ms = data.measurements;
+    const today = data.today;
+    const first = ms.length ? ms[ms.length - 1].day : today;
+    if (range.months === "custom" && range.from && range.to) return [range.from, range.to];
+    if (range.months === "all") return [first, today];
+    const d = new Date(today + "T00:00:00");
+    d.setMonth(d.getMonth() - Number(range.months || 3));
+    return [d.toLocaleDateString("sv-SE"), today];
+  }
+
+  function syncRangeControls() {
+    const [from, to] = rangeBounds();
+    document.querySelectorAll("#measure-presets button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.months === range.months)));
+    document.getElementById("measure-from").value = from;
+    document.getElementById("measure-to").value = to;
+  }
+
+  function setRange(next) {
+    range = next;
+    try { localStorage.setItem(RANGE_KEY, JSON.stringify(range)); } catch { /* egal */ }
+    syncRangeControls();
+    renderMeasureCharts();
+  }
+
+  document.getElementById("measure-presets").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-months]");
+    if (b) setRange({ months: b.dataset.months, from: null, to: null });
+  });
+  ["measure-from", "measure-to"].forEach((id) =>
+    document.getElementById(id).addEventListener("change", () => {
+      let from = document.getElementById("measure-from").value;
+      let to = document.getElementById("measure-to").value;
+      if (!from || !to) return;
+      if (from > to) [from, to] = [to, from];
+      setRange({ months: "custom", from, to });
+    }));
+
+  function movingAverage(points, days) {
+    // Mittel der Werte in den letzten ``days`` Tagen bis einschließlich des Punktes
+    const ms = days * 86400000;
+    return points.map(([d], i) => {
+      const t = Date.parse(d);
+      let sum = 0, n = 0;
+      for (let j = i; j >= 0 && t - Date.parse(points[j][0]) < ms; j--) { sum += points[j][1]; n++; }
+      return [d, Math.round((sum / n) * 10) / 10];
+    });
+  }
+
   function renderMeasureCharts() {
-    const ms = [...data.measurements].reverse();
+    if (!data) return;
+    syncRangeControls();
+    const [from, to] = rangeBounds();
+    const ms = [...data.measurements].reverse().filter((m) => m.day >= from && m.day <= to);
     const b = base();
-    const small = (id, defs, unit) => {
-      const series = defs.map(([name, key, slot]) => ({
-        name, type: "line", data: ms.filter((m) => m[key] != null).map((m) => [m.day, m[key]]),
-        symbolSize: 8, lineStyle: { width: 2, color: css("--series-" + slot) },
-        itemStyle: { color: css("--series-" + slot), borderColor: css("--surface-1"), borderWidth: 2 },
-      }));
-      const empty = series.every((s) => !s.data.length);
+    const muted = css("--text-muted");
+    const fmtNum = (v, unit) => `${v.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`;
+    const draw = (id, statsId, defs, unit, smooth = false) => {
+      const raw = defs.map(([, key]) => ms.filter((m) => m[key] != null).map((m) => [m.day, m[key]]));
+      const dense = raw.some((pts) => pts.length > 40);
+      const series = [];
+      defs.forEach(([name, , slot], i) => {
+        const color = css("--series-" + slot);
+        const withAvg = smooth && raw[i].length > 20;
+        series.push({
+          name: withAvg ? `${name} (Tageswerte)` : name, type: "line", data: raw[i],
+          showSymbol: !dense, symbolSize: 7,
+          lineStyle: { width: withAvg ? 1 : 2, color, opacity: withAvg ? 0.45 : 1 },
+          itemStyle: { color, borderColor: css("--surface-1"), borderWidth: 2, opacity: withAvg ? 0.45 : 1 },
+        });
+        if (withAvg) {
+          series.push({
+            name: `${name} (7-Tage-Mittel)`, type: "line", data: movingAverage(raw[i], 7),
+            showSymbol: false, lineStyle: { width: 2.5, color }, itemStyle: { color },
+          });
+        }
+      });
+      const empty = raw.every((pts) => !pts.length);
+      const legend = series.length > 1;
       chart(id).setOption({
-        ...b, grid: { ...b.grid, top: defs.length > 1 ? 26 : 10 },
-        legend: defs.length > 1 ? b.legend : { show: false },
+        ...b, grid: { ...b.grid, top: legend ? 28 : 12 },
+        legend: legend ? b.legend : { show: false },
         tooltip: { ...b.tooltip, formatter: (ps) => [fmtDate(ps[0].value[0]),
-          ...ps.map((p) => `${defs.length > 1 ? p.marker + p.seriesName + ": " : ""}${p.value[1].toLocaleString("de-DE")} ${unit}`)].join("<br>") },
-        title: empty ? { text: "noch keine Werte", left: "center", top: "middle", textStyle: { color: css("--text-muted"), fontSize: 12, fontWeight: 400 } } : { show: false },
-        xAxis: { ...b.xAxis, type: "time", axisLabel: { ...b.xAxis.axisLabel, hideOverlap: true } },
-        yAxis: { ...b.yAxis, type: "value", scale: true, splitNumber: 3 },
+          ...ps.filter((p) => p.value[1] != null).map((p) => `${legend ? p.marker + p.seriesName + ": " : ""}${fmtNum(p.value[1], unit)}`)].join("<br>") },
+        title: empty ? { text: "keine Werte in diesem Zeitraum", left: "center", top: "middle", textStyle: { color: muted, fontSize: 12, fontWeight: 400 } } : { show: false },
+        xAxis: { ...b.xAxis, type: "time", min: from, max: to, axisLabel: { ...b.xAxis.axisLabel, hideOverlap: true } },
+        yAxis: { ...b.yAxis, type: "value", scale: true, splitNumber: 4,
+          // Nur ein Wert oder alle gleich: schmalen Bereich um den Wert zeigen
+          min: (v) => (v.max - v.min < 1 ? Math.floor(v.min - 2) : null),
+          max: (v) => (v.max - v.min < 1 ? Math.ceil(v.max + 2) : null) },
         series,
       }, true);
+      // Kennzahlen im Zeitraum (erste Reihe)
+      const vals = raw[0].map((p) => p[1]);
+      const el = document.getElementById(statsId);
+      if (!vals.length) { el.textContent = ""; return; }
+      const avg = vals.reduce((a, v) => a + v, 0) / vals.length;
+      const f = (v) => v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+      if (defs.length > 1) {
+        const avg2 = raw[1].reduce((a, p) => a + p[1], 0) / Math.max(1, raw[1].length);
+        el.textContent = `Ø ${Math.round(avg)}/${Math.round(avg2)} · ${vals.length} Messungen`;
+      } else {
+        el.textContent = `Ø ${f(avg)} · min ${f(Math.min(...vals))} · max ${f(Math.max(...vals))}`;
+      }
     };
-    small("chart-weight", [["Gewicht", "weight_kg", 1]], "kg");
-    small("chart-waist", [["Taille", "waist_cm", 1]], "cm");
-    small("chart-rhr", [["Ruhepuls", "rest_hr_bpm", 1]], "/min");
-    small("chart-bp", [["oben", "systolic_mmhg", 1], ["unten", "diastolic_mmhg", 2]], "mmHg");
+    draw("chart-weight", "stats-weight", [["Gewicht", "weight_kg", 1]], "kg", true);
+    draw("chart-rhr", "stats-rhr", [["Ruhepuls", "rest_hr_bpm", 1]], "/min", true);
+    draw("chart-waist", "stats-waist", [["Taille", "waist_cm", 1]], "cm");
+    draw("chart-bp", "stats-bp", [["oben", "systolic_mmhg", 1], ["unten", "diastolic_mmhg", 2]], "mmHg");
   }
 
   function renderTable() {
