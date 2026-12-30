@@ -465,4 +465,18 @@ window.TP_INFO = {
       <p>Das ist eine allgemeine Richtschnur. Vorgaben aus Arztpraxis oder Physiotherapie gehen vor –
       etwa wann Radfahren auf der Straße wieder erlaubt ist.</p>`,
   },
+  sync: {
+    title: "Mit Garmin synchronisieren",
+    body: `<p>Startet denselben Abgleich wie <code>trainingsplan sync</code> im Terminal
+      bzw. der Hintergrunddienst:</p>
+      <table class="info-table">
+        <tr><td>Aktivitäten</td><td>alle neuen seit der letzten importierten, inklusive Bewertung gegen den Plan</td></tr>
+        <tr><td>Gewicht, Ruhepuls</td><td>von Waage und Uhr, mindestens die letzten 14 Tage</td></tr>
+        <tr><td>Distanzen</td><td>in Garmin Connect nachgetragene Strecken, z. B. beim Indoor-Rudern (14 Tage)</td></tr>
+      </table>
+      <p>Blutdruck gibt Garmin über die Schnittstelle nicht heraus – den bitte auf der
+      Fitnessalter-Seite eintragen.</p>
+      <p>Ältere Lücken füllst du einmalig im Terminal: <code>garmin-health-sync</code>,
+      <code>garmin-distances</code> oder <code>sync --since JJJJ-MM-TT</code>.</p>`,
+  },
 };

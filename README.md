@@ -171,6 +171,11 @@ Einmalig Geburtsdatum und Geschlecht im Profil eintragen; Gewicht, Taille, Ruhep
 Blutdruck regelmäßig als Messung. Der Blutdruck wird über 30 Tage gemittelt und nach den
 Kategorien der ESC-Leitlinie 2024 eingeordnet (Orientierung, keine Diagnose).
 
+**Sync aus dem Browser:** Auf der Startseite stößt „Mit Garmin synchronisieren“ denselben
+Abgleich an wie `trainingsplan sync` (Aktivitäten, Gewicht, Ruhepuls, nachgetragene Distanzen)
+und zeigt Fortschritt und Ergebnis. Das Ergebnis des letzten Syncs – auch aus dem
+Hintergrunddienst – steht in `data/last-sync.json`.
+
 **Distanzen aus Garmin Connect:** Beim Indoor-Rudern ohne gekoppeltes Gerät enthält die
 FIT-Datei der Uhr keine Distanz. Wird sie in Garmin Connect von Hand nachgetragen, übernimmt
 `sync` sie (letzte 14 Tage). Für ältere Einheiten einmalig:

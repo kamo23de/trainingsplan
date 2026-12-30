@@ -353,6 +353,7 @@ def sync(
             client = open_client()
         except GarminAuthError as exc:
             typer.echo(f"{datetime.now():%Y-%m-%d %H:%M} Fehler: {exc}", err=True)
+            _write_last_sync(settings, f"Fehler: {exc}", ok=False)
             raise typer.Exit(1) from exc
 
         with client:
@@ -426,6 +427,7 @@ def sync(
 
     stamp = f"{datetime.now():%Y-%m-%d %H:%M} sync: " if quiet else "Fertig: "
     typer.echo(f"{stamp}{stats.summary()}{health_note}")
+    _write_last_sync(settings, f"{stats.summary()}{health_note}", errors=stats.errors)
     for err in stats.errors[:10]:
         typer.echo(f"  Fehler: {err}", err=True)
     if stats.errors:
@@ -434,6 +436,27 @@ def sync(
             f"`trainingsplan sync --since {start_date}` "
             "(bereits importierte Aktivitäten werden dabei übersprungen)."
         )
+
+
+def _write_last_sync(settings, summary: str, ok: bool = True, errors=()) -> None:
+    """Ergebnis des letzten Syncs für die Startseite (data/last-sync.json)."""
+    import json
+
+    path = settings.data_dir / "last-sync.json"
+    try:
+        path.write_text(
+            json.dumps(
+                {
+                    "at": datetime.now(UTC).isoformat(),
+                    "ok": ok and not errors,
+                    "summary": summary,
+                    "errors": list(errors)[:10],
+                },
+                ensure_ascii=False,
+            )
+        )
+    except OSError:
+        pass  # nur Anzeige – ein Schreibfehler soll den Sync nicht scheitern lassen
 
 
 @app.command()

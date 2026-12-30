@@ -22,6 +22,7 @@ from trainingsplan.storage.db import init_db, session_scope
 from trainingsplan.storage.models import Activity, PlanCompliance, PlannedWorkout
 from trainingsplan.web.fitness_api import router as fitness_router
 from trainingsplan.web.planning_api import router as planning_router
+from trainingsplan.web.sync_api import router as sync_router
 
 DbSession = Annotated[Session, Depends(session_scope)]
 
@@ -50,6 +51,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.include_router(planning_router)
 app.include_router(fitness_router)
+app.include_router(sync_router)
 
 RangeKey = Annotated[str, Query(pattern="^(" + "|".join([*RANGES, "all"]) + ")$")]
 

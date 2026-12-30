@@ -4,6 +4,16 @@
 <section class="start">
   <p class="lead">Auf das bisherige Training zurückblicken, die kommenden Wochen planen oder
     nachsehen, wie fit du im Vergleich zu Gleichaltrigen bist.</p>
+  <div class="sync-bar" id="sync-bar">
+    <button class="btn primary" id="sync-btn" type="button">
+      <span class="sync-icon" aria-hidden="true">⟳</span> Mit Garmin synchronisieren
+    </button>
+    <div class="sync-text">
+      <span id="sync-status">Holt neue Aktivitäten, Gewicht, Ruhepuls und nachgetragene Distanzen.</span>
+      <span class="sync-detail" id="sync-detail"></span>
+    </div>
+    <button class="info-btn" data-info="sync" aria-label="Erklärung">i</button>
+  </div>
   <div class="start-grid">
     <a class="start-card" href="/rueckblick">
       <span class="start-kicker">Rückblick</span>
@@ -44,7 +54,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
-(async function () {
+async function loadStartFacts() {
   const nf0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
   const set = (id, values) => document.querySelectorAll(`#${id} dd`).forEach((dd, i) => { dd.textContent = values[i]; });
   const fmt = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -80,6 +90,65 @@
       f.measurements.length ? fmt(f.measurements[0].day) : "noch keine",
     ]);
   } catch (e) { /* ignorieren */ }
+}
+loadStartFacts();
+
+(function () {
+  const btn = document.getElementById("sync-btn");
+  const status = document.getElementById("sync-status");
+  const detail = document.getElementById("sync-detail");
+  const bar = document.getElementById("sync-bar");
+  const when = (iso) => new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  let timer = null;
+
+  function showLast(last) {
+    if (!last) { detail.textContent = "Noch kein Sync aufgezeichnet."; return; }
+    detail.textContent = `Zuletzt ${when(last.at)}: ${last.summary}`;
+    detail.title = detail.textContent;
+  }
+
+  function render(s, justFinished) {
+    bar.classList.toggle("running", s.running);
+    btn.disabled = s.running;
+    if (s.running) {
+      status.textContent = "Synchronisiere mit Garmin …";
+      detail.textContent = s.progress && !s.progress.startsWith("Fertig") ? s.progress : "";
+      return;
+    }
+    bar.classList.toggle("failed", s.ok === false);
+    if (justFinished) {
+      status.textContent = s.ok ? "Sync abgeschlossen." : "Sync fehlgeschlagen.";
+      if (!s.ok) {
+        const errs = s.log.filter((l) => /Fehler/.test(l) && !/^[│╭╰]/.test(l));
+        detail.textContent = errs.slice(-2).join(" · ") || "Details im Terminal: trainingsplan sync";
+        return;
+      }
+    }
+    showLast(s.last);
+  }
+
+  async function poll(wasRunning) {
+    try {
+      const s = await (await fetch("/api/sync")).json();
+      render(s, wasRunning && !s.running);
+      if (s.running) timer = setTimeout(() => poll(true), 1500);
+      else if (wasRunning) loadStartFacts();
+    } catch (e) { timer = setTimeout(() => poll(wasRunning), 3000); }
+  }
+
+  btn.addEventListener("click", async () => {
+    clearTimeout(timer);
+    btn.disabled = true;
+    const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok && r.status !== 409) {
+      status.textContent = "Sync konnte nicht gestartet werden.";
+      btn.disabled = false;
+      return;
+    }
+    poll(true);
+  });
+
+  poll(false);
 })();
 </script>
 {% endblock %}
