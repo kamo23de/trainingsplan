@@ -534,3 +534,26 @@ dialog#ai-dialog::backdrop { background: rgb(0 0 0 / .35); }
 .ai-paste-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .ai-source { font-size: .72rem; color: var(--text-secondary); margin-bottom: .2rem; text-transform: uppercase; letter-spacing: .03em; }
 .ai-msg.external { border-left: 3px solid var(--series-7, #6250d6); }
+
+/* --- Event: Ziel, GPX, Empfehlung ------------------------------------------ */
+dialog#event-dialog.wide { width: min(60rem, calc(100% - 2rem)); max-height: calc(100vh - 2rem); }
+.gpx-field { margin: .2rem 0 .8rem; display: grid; gap: .3rem; font-size: .85rem; }
+.gpx-label { color: var(--text-secondary); }
+.gpx-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.file-btn { cursor: pointer; }
+.gpx-tag { font-size: .68rem; font-weight: 700; padding: 0 .3rem; border-radius: .25rem; border: 1px solid var(--border); }
+.event-details { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--grid); }
+.event-advice-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.event-advice-head h3 { margin: 0; }
+.event-track { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .8rem; margin: .6rem 0 .8rem; }
+.event-map { height: 260px; border-radius: .5rem; overflow: hidden; border: 1px solid var(--border); background: var(--grid); }
+.event-profile { height: 260px; }
+@media (max-width: 760px) { .event-track { grid-template-columns: 1fr; } }
+.advice-facts > div { grid-template-columns: 7.5rem 1fr; }
+.advice-notes { margin: .3rem 0 .8rem; padding-left: 1.2rem; }
+.advice-notes li { margin: .2rem 0; }
+.warn-inline { padding: .4rem .6rem; border-radius: .4rem; background: color-mix(in srgb, var(--status-warn) 15%, var(--surface-1)); }
+table.climbs { width: 100%; font-size: .85rem; }
+@media (prefers-color-scheme: dark) { .event-map .leaflet-tile-pane { filter: brightness(.85) contrast(1.05); } }
+dialog#event-dialog { max-height: calc(100vh - 2rem); overflow-y: auto; }
+#gpx-download { text-decoration: none; }

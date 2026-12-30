@@ -99,6 +99,24 @@ verschieben; der Plan wird sofort neu berechnet.
 Der Plan wird bei jedem Aufruf neu berechnet. Die geplanten Einheiten eines Tages werden
 dabei **eingefroren**, sobald der Tag beginnt (Tabelle `planned_workout`).
 
+### Event-Ziel, GPX-Track und Empfehlung
+
+Jedes Event (Haupt- oder Nebenevent) bekommt ein **Ziel** – Trainingsfahrt, Ankommen/locker,
+Solide durchfahren, Ambitioniert, Wettkampf – und optional eine **Zielzeit**. Ein
+**GPX-Track** lässt sich hochladen (gespeichert unter `data/events/`); Distanz und Höhenmeter
+werden übernommen, Höhen geglättet, Anstiege erkannt.
+
+Im Event-Dialog erscheint daraus eine **Empfehlung**: Zielleistung (Ebene, Obergrenze am Berg),
+Fahr- und Gesamtzeit über das Höhenprofil (einfaches Fahrphysik-Modell, Pausen, Schlaf bei
+mehrtägigen Events), Abgleich mit Zielzeit und Brevet-Zeitlimit, Belastung (TSS, kJ),
+Verpflegung, Fitness-Prognose am Start gegenüber einem Richtwert, wichtigste Anstiege,
+Übersetzungshinweis und Vorbereitung. „Frag KI zu diesem Event“ gibt Ziel, Strecke, Profil und
+Empfehlung als Kontext mit.
+
+Im Plan wirkt das Ziel bei Nebenevents: Trainingsfahrt ohne Entlasten davor, ambitioniert bzw.
+Wettkampf mit zwei lockeren Tagen davor; die geschätzte Belastung richtet sich nach Ziel und
+Höhenmetern.
+
 ### Verletzungen und Pausen
 
 Auf der Planungsseite unter „Verletzungen und Pausen“ eine Verletzung mit Beginn und

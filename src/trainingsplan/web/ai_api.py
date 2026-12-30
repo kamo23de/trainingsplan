@@ -116,7 +116,7 @@ class ChatMessage(BaseModel):
 
 
 class ChatIn(BaseModel):
-    scope: Literal["planning", "workout", "activity", "history", "fitness"]
+    scope: Literal["planning", "workout", "activity", "history", "fitness", "event"]
     ref: int | None = None
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
 
@@ -175,7 +175,7 @@ def ai_chat(data: ChatIn, db: DbSession) -> dict:
 
 
 class ParseIn(BaseModel):
-    scope: Literal["planning", "workout", "activity", "history", "fitness"]
+    scope: Literal["planning", "workout", "activity", "history", "fitness", "event"]
     text: str = Field(min_length=1, max_length=60000)
 
 

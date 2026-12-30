@@ -122,6 +122,13 @@ class Event(Base):
     distance_km: Mapped[float | None] = mapped_column(Float)
     elevation_m: Mapped[float | None] = mapped_column(Float)
     notes: Mapped[str | None] = mapped_column(Text)
+    # Ziel für das Event (training, finish, steady, ambitious, race) und optionale Zielzeit
+    goal: Mapped[str | None] = mapped_column(String(16))
+    target_hours: Mapped[float | None] = mapped_column(Float)
+    # GPX-Track: Datei relativ zu data_dir, Auswertung als JSON
+    gpx_file: Mapped[str | None] = mapped_column(Text)
+    gpx_name: Mapped[str | None] = mapped_column(String(255))
+    gpx_stats: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, onupdate=_now

@@ -71,6 +71,7 @@ class PlanEvent:
     main: bool
     distance_km: float | None = None
     elevation_m: float | None = None
+    goal: str | None = None  # training, finish, steady, ambitious, race
 
     @property
     def end(self) -> date:
@@ -88,6 +89,12 @@ class PlanEvent:
         km_per_day = (self.distance_km or 100) / max(1, self.days)
         hours = km_per_day / 25
         intensity = 0.72 if km_per_day <= 150 else 0.66 if km_per_day <= 300 else 0.6
+        # Ziel verschiebt die Intensität (locker weniger, Wettkampf mehr)
+        intensity += {"training": -0.03, "finish": -0.05, "ambitious": 0.04, "race": 0.08}.get(
+            self.goal or "", 0.0
+        )
+        # Höhenmeter kosten zusätzlich Zeit
+        hours += (self.elevation_m or 0) / max(1, self.days) / 600
         return round(hours * intensity**2 * 100)
 
 
@@ -742,7 +749,23 @@ def build_plan(
                         ev.id,
                     )
             before = ev.start - timedelta(days=1)
-            if before in days and before not in fixed:
+            if not ev.main and ev.goal == "training":
+                # Trainingsfahrt: kein Entlasten davor; nur der Tag danach bleibt locker
+                pass
+            elif not ev.main and ev.goal in ("ambitious", "race"):
+                # Ambitioniertes Nebenevent: zwei lockere Tage davor
+                before2 = ev.start - timedelta(days=2)
+                if before2 in days and before2 not in fixed:
+                    fixed[before2] = (
+                        _make(before2, "recovery", 0.75, ftp)
+                        if availability.get(before2.weekday(), 0)
+                        else _make(before2, "rest", 0, ftp)
+                    )
+            if (
+                before in days
+                and before not in fixed
+                and not (not ev.main and ev.goal == "training")
+            ):
                 fixed[before] = _make(
                     before,
                     "openers" if availability.get(before.weekday(), 0) or ev.main else "rest",

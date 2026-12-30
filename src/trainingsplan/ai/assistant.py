@@ -38,7 +38,7 @@ KIND_LABELS = {
 }
 ALLOWED_KINDS = tuple(k for k in KIND_LABELS if k in TSS_PER_HOUR)
 MAX_HOURS = 10.0
-PLAN_SCOPES = ("planning", "workout")
+PLAN_SCOPES = ("planning", "workout", "event")
 BLOCK_RE = re.compile(r"```plan-changes\s*(.*?)```", re.DOTALL)
 
 SCOPE_INTRO = {
@@ -47,6 +47,12 @@ SCOPE_INTRO = {
     "activity": "Es geht um eine absolvierte Aktivität und wie sie zu bewerten ist.",
     "history": "Es geht um den Rückblick auf das bisherige Training.",
     "fitness": "Es geht um Fitnessalter, VO2max-Schätzungen und Gesundheitsmesswerte.",
+    "event": (
+        "Es geht um das gewählte Event (siehe 'gewaehltes_event'): Ziel, Strecke mit "
+        "Höhenprofil und Anstiegen sowie die Empfehlung der App zu Tempo, Zeit, Verpflegung "
+        "und Form. Prüfe die Empfehlung kritisch, ergänze Pacing, Verpflegungs- und "
+        "Pausenstrategie und sag, was in der Vorbereitung bis dahin wichtig ist."
+    ),
 }
 
 
