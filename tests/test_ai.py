@@ -359,3 +359,58 @@ def test_activity_and_workout_context():
         r = c.get("/api/ai/context", params={"scope": "activity", "ref": act_id})
         assert r.status_code == 200
         assert c.get("/api/ai/context", params={"scope": "activity"}).status_code == 422
+
+
+def test_context_preview_includes_instructions():
+    init_db()
+    with get_sessionmaker()() as db:
+        _seed(db)
+    with TestClient(app) as c:
+        d = c.get("/api/ai/context", params={"scope": "planning"}).json()
+    assert "plan-changes" in d["instructions"] and d["context"]["events"]
+
+
+# --- Antwort aus anderem KI-Client ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Text\n```json\n[{"day": "2027-01-12", "kind": "rest", "hours": 0}]\n```',
+        'Text\nplan-changes\n[{"day": "2027-01-12", "kind": "rest", "hours": 0}]',
+        'Text [{"day": "2027-01-12", "kind": "rest", "hours": 0}] Ende',
+    ],
+)
+def test_split_reply_tolerates_missing_block_label(text):
+    clean, changes, err = assistant.split_reply(text)
+    assert changes == [{"day": "2027-01-12", "kind": "rest", "hours": 0}] and err is None
+    assert "day" not in clean and clean.startswith("Text")
+
+
+def test_split_reply_ignores_unrelated_lists():
+    clean, changes, _ = assistant.split_reply('Zonen: [1, 2, 3] und ["a"]')
+    assert changes == [] and clean.startswith("Zonen")
+
+
+def test_parse_endpoint_validates_pasted_proposals():
+    init_db()
+    with get_sessionmaker()() as db:
+        _seed(db)
+    with TestClient(app) as c:
+        ctx = c.get("/api/ai/context", params={"scope": "planning"}).json()["context"]
+        start = date.fromisoformat(ctx["planbeginn"])
+        day = start + timedelta(days=2)
+        text = (
+            "Mach es ruhiger.\n```plan-changes\n"
+            + json.dumps(
+                [
+                    {"day": str(day), "kind": "recovery", "hours": 1},
+                    {"day": "2020-01-01", "kind": "rest", "hours": 0},
+                ]
+            )
+            + "\n```"
+        )
+        d = c.post("/api/ai/parse", json={"scope": "planning", "text": text}).json()
+    assert d["reply"] == "Mach es ruhiger."
+    assert [p["valid"] for p in d["proposals"]] == [False, True]  # nach Datum sortiert
+    assert d["proposals"][1]["current"] is not None

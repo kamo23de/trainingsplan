@@ -524,3 +524,13 @@ dialog#ai-dialog::backdrop { background: rgb(0 0 0 / .35); }
 .privacy-note { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--grid); color: var(--text-secondary); font-size: .88rem; }
 .privacy-note h3 { font-size: .95rem; color: var(--text-primary); margin: 0 0 .3rem; }
 .ai-suggest[hidden] { display: none; }
+.ai-foot { flex-wrap: wrap; align-items: center; }
+.ai-copy-msg { font-size: .8rem; }
+.ai-paste { display: grid; gap: .45rem; padding: .6rem 1.2rem; border-top: 1px solid var(--grid); }
+.ai-paste[hidden] { display: none; }
+.ai-paste label { font-size: .85rem; }
+.ai-paste textarea { font: inherit; font-size: .85rem; padding: .45rem .6rem; border-radius: .45rem; resize: vertical;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+.ai-paste-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.ai-source { font-size: .72rem; color: var(--text-secondary); margin-bottom: .2rem; text-transform: uppercase; letter-spacing: .03em; }
+.ai-msg.external { border-left: 3px solid var(--series-7, #6250d6); }
