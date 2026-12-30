@@ -18,7 +18,7 @@
       <a href="/fitness" {% if active == "fitness" %}aria-current="page"{% endif %}>Fitnessalter</a>
       <a href="/einstellungen" {% if active == "settings" %}aria-current="page"{% endif %}>Einstellungen</a>
     </nav>
-    <span class="muted version">v{{ version }}</span>
+    <span class="muted version" title="Version (Datum der Veröffentlichung)">{{ version }}</span>
   </header>
   <main>{% block content %}{% endblock %}</main>
 

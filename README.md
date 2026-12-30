@@ -331,6 +331,14 @@ Die Datenbank lässt sich jederzeit neu aufbauen, die Rohdateien in `data/raw/` 
 erhalten: `uv run trainingsplan init-db --reset` und anschließend
 `uv run trainingsplan import-export data/raw`.
 
+## Versionsnummer
+
+Oben rechts steht z. B. `v0.2.30 (30.12.2026)`: Die letzte Ziffer ist die Nummer des zuletzt
+gemergten Pull Requests, das Datum das Datum dieses Merges. Beides liest die App beim Start aus
+`git log`; ohne Git gilt `__version__` aus `src/trainingsplan/__init__.py`. Die ersten beiden
+Ziffern (`RELEASE_SERIES`) werden von Hand erhöht – bei PR #30 auf 0.2; alle 30 PRs wird
+gefragt, ob die mittlere Ziffer steigen soll (als Nächstes bei PR #60).
+
 ## Nächste Schritte
 
 1. ~~FIT-Import aus Garmin-Export und Personal API, TSS pro Aktivität~~

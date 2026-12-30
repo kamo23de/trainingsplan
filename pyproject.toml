@@ -1,6 +1,6 @@
 [project]
 name = "trainingsplan"
-version = "0.1.0"
+version = "0.2.30"
 description = "Individuelle Trainingsplanung auf Basis der Garmin-Connect-Historie"
 readme = "README.md"
 requires-python = ">=3.13"
