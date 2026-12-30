@@ -270,29 +270,19 @@ def _activity_row(row: dict) -> dict:
     }
 
 
-def long_rides(df: pl.DataFrame, limit: int = 15) -> list[dict]:
-    rides = (
-        df.filter((pl.col("category") == CATEGORY_BIKE) & (pl.col("hours") >= LONG_RIDE_HOURS))
-        .sort("km", descending=True)
-        .head(limit)
-    )
-    return [_activity_row(r) for r in rides.iter_rows(named=True)]
-
-
-def recent(df: pl.DataFrame, limit: int = 12) -> list[dict]:
-    return [
-        _activity_row(r)
-        for r in df.sort("start_time", descending=True).head(limit).iter_rows(named=True)
-    ]
+def all_activities(df: pl.DataFrame) -> list[dict]:
+    """Alle Aktivitäten des Zeitraums, neueste zuerst (Sortieren/Filtern im Browser)."""
+    return [_activity_row(r) for r in df.sort("start_time", descending=True).iter_rows(named=True)]
 
 
 def attach_scores(db: Session, rows: list[dict]) -> list[dict]:
     """Ergänzt Tabellenzeilen um den Passungs-Score zur geplanten Einheit."""
     ids = [r["id"] for r in rows]
-    scores = {
-        c.activity_id: c
-        for c in db.scalars(select(PlanCompliance).where(PlanCompliance.activity_id.in_(ids)))
-    }
+    scores = {}
+    for i in range(0, len(ids), 500):  # SQLite-Grenze für IN-Listen
+        chunk = ids[i : i + 500]
+        for c in db.scalars(select(PlanCompliance).where(PlanCompliance.activity_id.in_(chunk))):
+            scores[c.activity_id] = c
     for r in rows:
         c = scores.get(r["id"])
         r["plan_score"] = c.score if c else None
@@ -338,8 +328,8 @@ def build_dashboard(db: Session, range_key: str = "1y", today: date | None = Non
         "weekly": weekly(selected, period),
         "years": yearly_cumulative(df),
         "ftp": ftp_history(db, df),
-        "long_rides": attach_scores(db, long_rides(selected)),
-        "recent": attach_scores(db, recent(df)),
+        "activities": attach_scores(db, all_activities(selected)),
+        "has_any": len(df) > 0,
         "load_basis_counts": {
             k: int(v) for k, v in selected.group_by("load_basis").len().iter_rows()
         }

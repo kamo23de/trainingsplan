@@ -122,17 +122,18 @@ window.TP_INFO = {
       <p>Ist die FTP auf dem Gerät veraltet, sind die TSS-Werte zu hoch (FTP zu
       niedrig) oder zu niedrig (FTP zu hoch).</p>`,
   },
-  long_table: {
-    title: "Lange Fahrten",
-    body: `<p>Alle Radfahrten ab 4 Stunden im gewählten Zeitraum, sortiert nach Distanz.</p>
-      <p><b>NP (Normalized Power):</b> gewichtete Durchschnittsleistung, die
-      Schwankungen berücksichtigt und die physiologische Belastung besser abbildet
-      als der reine Mittelwert. Bei langen Fahrten liegt sie meist bei 60–75 % der FTP.</p>`,
-  },
-  recent_table: {
-    title: "Letzte Aktivitäten",
-    body: `<p>Die zwölf jüngsten Aktivitäten, unabhängig vom gewählten Zeitraum.
-      TSS-Werte mit * wurden aus der Herzfrequenz berechnet.</p>`,
+  activities_table: {
+    title: "Aktivitäten",
+    body: `<p>Alle Aktivitäten im gewählten Zeitraum, neueste zuerst. Mit „Alles“ oben siehst du
+      die gesamte Historie.</p>
+      <p><b>Sortieren:</b> Spaltenname anklicken – erneutes Klicken wechselt zwischen auf- und
+      absteigend.</p>
+      <p><b>Filter:</b> In Dauer (Stunden, z. B. 4 oder 4,5), Strecke (km), Höhenmeter und NP (W)
+      zeigt ein Wert nur Einheiten, die mindestens so groß sind. Einheiten ohne Wert in einer
+      gefilterten Spalte (z. B. ohne Leistungsmesser) fallen dann heraus. Bei Art wählst du die
+      Sportarten per Häkchen; Rad schließt eBike ein. Die Filter bleiben gespeichert.</p>
+      <p><b>NP (Normalized Power):</b> gewichtete Durchschnittsleistung, die Schwankungen
+      berücksichtigt. Bei langen Fahrten liegt sie meist bei 60–75 % der FTP.</p>`,
   },
   np: {
     title: "Normalized Power (NP)",
