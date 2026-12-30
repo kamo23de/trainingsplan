@@ -514,6 +514,9 @@ dialog#ai-dialog::backdrop { background: rgb(0 0 0 / .35); }
 @media (max-width: 560px) { .ai-prop { grid-template-columns: 1fr; } }
 .settings-card .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .ai-state { margin: .2rem 0 .8rem; }
+.model-pick { display: flex; gap: .5rem; align-items: center; }
+.model-pick select, .model-pick input { flex: 1; min-width: 0; }
+.model-pick [hidden] { display: none; }
 .privacy-note { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--grid); color: var(--text-secondary); font-size: .88rem; }
 .privacy-note h3 { font-size: .95rem; color: var(--text-primary); margin: 0 0 .3rem; }
 .ai-suggest[hidden] { display: none; }

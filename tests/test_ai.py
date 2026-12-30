@@ -269,3 +269,74 @@ def test_chat_requires_configuration(monkeypatch):
             json={"scope": "history", "messages": [{"role": "user", "content": "x"}]},
         )
     assert r.status_code == 409
+
+
+# --- Modellliste -----------------------------------------------------------------------
+
+from trainingsplan.ai.client import list_models  # noqa: E402
+
+
+def test_list_models_anthropic_paginates():
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(str(req.url))
+        assert req.headers["x-api-key"] == "k"
+        if "after_id" not in str(req.url):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [{"id": "claude-a", "display_name": "Claude A"}],
+                    "has_more": True,
+                    "last_id": "claude-a",
+                },
+            )
+        return httpx.Response(
+            200, json={"data": [{"id": "claude-b", "display_name": "Claude B"}], "has_more": False}
+        )
+
+    models = list_models(
+        "anthropic", "https://api.anthropic.com", "k", transport=_transport(handler)
+    )
+    assert [m["id"] for m in models] == ["claude-a", "claude-b"]
+    assert models[0]["label"] == "Claude A"
+    assert calls[0].startswith("https://api.anthropic.com/v1/models")
+
+
+def test_list_models_openai_compatible():
+    def handler(req: httpx.Request):
+        assert str(req.url) == "http://localhost:11434/v1/models"
+        return httpx.Response(200, json={"data": [{"id": "qwen2.5"}, {"id": "Llama3.1"}]})
+
+    models = list_models(
+        "openai", "http://localhost:11434/v1/", None, transport=_transport(handler)
+    )
+    assert [m["id"] for m in models] == ["Llama3.1", "qwen2.5"]
+
+
+def test_list_models_rejected_key():
+    t = _transport(lambda r: httpx.Response(401, json={"error": {"message": "bad"}}))
+    with pytest.raises(AIError, match="abgelehnt"):
+        list_models("anthropic", "https://api.anthropic.com", "x", transport=t)
+
+
+def test_models_api_uses_stored_key(monkeypatch):
+    from trainingsplan.web import ai_api
+
+    seen = {}
+
+    def fake(provider, url, key):
+        seen.update(provider=provider, url=url, key=key)
+        return [{"id": "m1", "label": "M1"}]
+
+    monkeypatch.setattr(ai_api, "list_models", fake)
+    monkeypatch.setattr(ai_api, "get_ai_api_key", lambda: "stored-key")
+    with TestClient(app) as c:
+        r = c.post(
+            "/api/ai/models", json={"provider": "anthropic", "url": "https://api.anthropic.com"}
+        )
+        assert r.json()["models"][0]["id"] == "m1" and seen["key"] == "stored-key"
+        c.post(
+            "/api/ai/models", json={"provider": "openai", "url": "http://x/v1", "api_key": "typed"}
+        )
+        assert seen["key"] == "typed"

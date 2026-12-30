@@ -10,7 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trainingsplan.ai import assistant
-from trainingsplan.ai.client import PROVIDERS, AIError, chat, load_config, save_config
+from trainingsplan.ai.client import (
+    PROVIDERS,
+    AIError,
+    chat,
+    list_models,
+    load_config,
+    save_config,
+)
 from trainingsplan.ai.context import SCOPES, build_context
 from trainingsplan.credentials import delete_ai_api_key, get_ai_api_key, set_ai_api_key
 from trainingsplan.planning.service import compute_plan, plan_injuries
@@ -66,6 +73,23 @@ def write_ai_settings(data: AISettingsIn, db: DbSession) -> dict:
                 "Umgebungsvariable TP_AI_API_KEY setzen.",
             ) from exc
     return _settings_dict(db)
+
+
+class ModelsIn(BaseModel):
+    provider: Literal["anthropic", "openai"]
+    url: str = Field(min_length=8, max_length=300, pattern=r"^https?://")
+    api_key: str | None = Field(default=None, max_length=500)  # leer = gespeicherter Schlüssel
+
+
+@router.post("/ai/models")
+def read_models(data: ModelsIn) -> dict:
+    """Modelle des Anbieters laden – mit dem eingegebenen oder dem gespeicherten Schlüssel."""
+    key = (data.api_key or "").strip() or get_ai_api_key()
+    try:
+        models = list_models(data.provider, data.url.strip(), key)
+    except AIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"models": models}
 
 
 @router.post("/ai/test")

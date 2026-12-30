@@ -488,6 +488,9 @@ window.TP_INFO = {
           bei Ollama <code>http://localhost:11434/v1</code>, bei LM Studio <code>http://localhost:1234/v1</code>.
           Modellname wie beim Anbieter angegeben.</td></tr>
       </table>
+      <p>Sind Adresse und Schlüssel eingetragen, lädt die Seite die Modelle, die der Anbieter
+      bereitstellt, und bietet sie zur Auswahl an („Modelle laden“ lädt neu). Fehlt die Liste,
+      lässt sich der Modellname über „Anderes Modell eingeben …“ von Hand eintragen.</p>
       <p>„Verbindung testen“ schickt eine kurze Testfrage. Die Nutzung über die API wird vom
       Anbieter nach Verbrauch abgerechnet; eine Frage mit Planungskontext ist einige tausend
       Token groß.</p>
