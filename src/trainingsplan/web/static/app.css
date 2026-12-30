@@ -584,3 +584,17 @@ th[aria-sort="ascending"] .sort-btn, th[aria-sort="descending"] .sort-btn { colo
 .link-btn { background: none; border: 0; padding: 0; color: var(--series-1); font: inherit; cursor: pointer; text-align: left; font-size: .8rem; }
 .th-title .info-btn { margin: 0; }
 .sort-arrow:empty { display: none; }
+
+/* Große Karte als zweites Overlay über der Aktivität */
+.act-route .card-head h2 { margin: 0; }
+.act-route .card-head { margin-bottom: .5rem; }
+dialog#map-dialog { width: min(1400px, calc(100vw - 2rem)); height: calc(100vh - 2rem); max-width: none; max-height: none;
+  padding: .8rem 1rem 1rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface-1);
+  color: var(--text-primary); box-shadow: 0 12px 40px rgb(0 0 0 / .35); }
+dialog#map-dialog[open] { display: flex; flex-direction: column; }
+dialog#map-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.map-dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: .6rem; }
+.map-dialog-head h3 { margin: 0; }
+#map-big { flex: 1; min-height: 0; border-radius: .5rem; overflow: hidden; border: 1px solid var(--border); background: var(--grid); }
+#map-big .leaflet-control-attribution { font-size: .7rem; }
+@media (prefers-color-scheme: dark) { #map-big .leaflet-tile-pane { filter: brightness(.85) contrast(1.05); } }

@@ -161,7 +161,9 @@
         <div id="act-hr" class="chart xs"></div>
       </article>
       <article class="card act-route">
-        <h2>Strecke</h2>
+        <div class="card-head"><h2>Strecke</h2>${hasRoute(d.route) && window.L ? `<button type="button" class="icon-btn" id="act-map-expand"
+          title="Karte groß anzeigen" aria-label="Karte groß anzeigen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>` : ""}</div>
         <div id="act-map" class="${hasRoute(d.route) && window.L ? "act-map-osm" : ""}">${hasRoute(d.route) && window.L ? "" : routeSvg(d.route)}</div>
         ${hasRoute(d.route) ? `<div class="legend-inline"><span><i style="background:${css("--series-3")}"></i>Start</span>
           <span><i style="background:${css("--series-8")}"></i>Ziel</span></div>` : ""}
@@ -183,6 +185,8 @@
     </div>`;
     body.innerHTML = html;
 
+    bigMapData = { points: d.route, title: `${s.name || "Aktivität"} · ${dateTime(s.start_time)}`,
+      sub: [s.distance_km ? `${nf1.format(s.distance_km)} km` : null, s.elevation_m ? `${nf0.format(s.elevation_m)} hm` : null].filter(Boolean).join(" · ") };
     drawMap(d.route);
     drawStreams(st, hasPower);
     if (hasPower && d.power_zones.length) drawZones("act-pz", d.power_zones, "W");
@@ -262,30 +266,61 @@
   let map = null;
   const hasRoute = (points) => Array.isArray(points) && points.length >= 2;
 
-  function drawMap(points) {
-    const el = document.getElementById("act-map");
-    if (!el || !hasRoute(points) || !window.L) return;
-    map = L.map(el, { scrollWheelZoom: false, zoomControl: true, attributionControl: true });
+  // Zeichnet die Strecke in ein Element; gibt Karte und Linie zurück
+  function buildMap(el, points, { wheel = false } = {}) {
+    const m = L.map(el, { scrollWheelZoom: wheel, zoomControl: true, attributionControl: true });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
-    }).addTo(map);
-    map.attributionControl.setPrefix(false);
+    }).addTo(m);
+    m.attributionControl.setPrefix(false);
     const line = points.map(([la, lo]) => [la, lo]);
     // Weißer Rand unter der Linie, damit sie auf jeder Karte lesbar bleibt
-    L.polyline(line, { color: "#fff", weight: 7, opacity: 0.9, interactive: false }).addTo(map);
-    const route = L.polyline(line, { color: css("--series-1"), weight: 4, opacity: 1 }).addTo(map);
+    L.polyline(line, { color: "#fff", weight: 7, opacity: 0.9, interactive: false }).addTo(m);
+    const route = L.polyline(line, { color: css("--series-1"), weight: 4, opacity: 1 }).addTo(m);
     const dot = (p, color, label) => L.circleMarker(p, {
       radius: 7, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1,
-    }).bindTooltip(label).addTo(map);
+    }).bindTooltip(label).addTo(m);
     dot(line[0], css("--series-3"), "Start");
     dot(line[line.length - 1], css("--series-8"), "Ziel");
-    map.fitBounds(route.getBounds(), { padding: [16, 16] });
+    m.fitBounds(route.getBounds(), { padding: [16, 16] });
+    // Das Element ist beim Zeichnen evtl. noch nicht fertig angeordnet
+    setTimeout(() => { m.invalidateSize(); m.fitBounds(route.getBounds(), { padding: [16, 16] }); }, 60);
+    return m;
+  }
+
+  function drawMap(points) {
+    const el = document.getElementById("act-map");
+    if (!el || !hasRoute(points) || !window.L) return;
+    map = buildMap(el, points);
     // Mausrad erst nach Klick in die Karte, damit der Dialog normal scrollt
     map.on("click", () => map.scrollWheelZoom.enable());
     map.on("mouseout", () => map.scrollWheelZoom.disable());
-    // Der Dialog ist beim Zeichnen evtl. noch nicht fertig angeordnet
-    setTimeout(() => { if (map) { map.invalidateSize(); map.fitBounds(route.getBounds(), { padding: [16, 16] }); } }, 60);
+  }
+
+  // --- Große Karte in einem zweiten Overlay -----------------------------------
+  let bigMap = null;
+  let bigMapData = null;
+  const mapDialog = document.getElementById("map-dialog");
+
+  function openBigMap() {
+    if (!mapDialog || !bigMapData || !hasRoute(bigMapData.points)) return;
+    mapDialog.querySelector("#map-dialog-title").textContent = bigMapData.title;
+    mapDialog.querySelector("#map-dialog-sub").textContent = bigMapData.sub;
+    mapDialog.showModal();
+    if (bigMap) { bigMap.remove(); bigMap = null; }
+    bigMap = buildMap(document.getElementById("map-big"), bigMapData.points, { wheel: true });
+  }
+
+  if (mapDialog) {
+    mapDialog.addEventListener("click", (e) => {
+      if (e.target === mapDialog || e.target.closest(".map-close")) mapDialog.close();
+    });
+    mapDialog.addEventListener("close", () => {
+      if (bigMap) { bigMap.remove(); bigMap = null; }
+      document.getElementById("act-map-expand")?.focus();
+    });
+    window.addEventListener("resize", () => bigMap && bigMap.invalidateSize());
   }
 
   // --- Strecke als einfache Linie (Rückfall ohne Kartenbibliothek) ------------
@@ -315,6 +350,8 @@
     charts.forEach((c) => c.dispose());
     charts = [];
     if (map) { map.remove(); map = null; }
+    if (mapDialog?.open) mapDialog.close();
+    bigMapData = null;
   }
 
   let currentId = null;
@@ -336,6 +373,7 @@
 
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog || e.target.closest(".act-close")) dialog.close();
+    else if (e.target.closest("#act-map-expand")) openBigMap();
   });
   dialog.addEventListener("close", dispose);
   window.addEventListener("resize", () => charts.forEach((c) => c.resize()));
