@@ -287,11 +287,23 @@
       defs.forEach(([name, , slot], i) => {
         const color = css("--series-" + slot);
         const withAvg = smooth && raw[i].length > 20;
+        // Mittelwert über den gewählten Zeitraum als waagerechte Linie
+        const mean = raw[i].length ? raw[i].reduce((a, p) => a + p[1], 0) / raw[i].length : null;
         series.push({
           name: withAvg ? `${name} (Tageswerte)` : name, type: "line", data: raw[i],
           showSymbol: !dense, symbolSize: 7,
           lineStyle: { width: withAvg ? 1 : 2, color, opacity: withAvg ? 0.45 : 1 },
           itemStyle: { color, borderColor: css("--surface-1"), borderWidth: 2, opacity: withAvg ? 0.45 : 1 },
+          markLine: mean == null ? undefined : {
+            silent: true, symbol: "none", animation: false,
+            data: [{ yAxis: Math.round(mean * 10) / 10 }],
+            lineStyle: { type: "dashed", width: 1.5, color, opacity: 1 },
+            label: {
+              position: "insideStartTop", color: css("--text-primary"), fontSize: 11,
+              backgroundColor: css("--surface-1"), padding: [1, 4], borderRadius: 3,
+              formatter: () => `Ø ${fmtNum(mean, unit)}`,
+            },
+          },
         });
         if (withAvg) {
           series.push({
