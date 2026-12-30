@@ -238,6 +238,10 @@ Browser direkt von `tile.openstreetmap.org` – dafür ist eine Internetverbindu
 OSM-Server sieht, welcher Kartenausschnitt abgerufen wird. Ohne Verbindung bleibt die Strecke
 auf grauem Grund sichtbar. Mausrad-Zoom nach einem Klick in die Karte.
 
+Das Symbol ⤢ neben „Strecke“ öffnet die Karte groß in einem zweiten Overlay über der
+Aktivität (fast bildschirmfüllend, Mausrad-Zoom sofort aktiv). Esc oder × schließt nur die große
+Karte, die Aktivität bleibt offen.
+
 ## KI-Assistent
 
 Unter **Einstellungen** (`/einstellungen`) einmalig Anbieter, Adresse, Modell und API-Schlüssel
