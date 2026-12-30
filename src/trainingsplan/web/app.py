@@ -20,6 +20,7 @@ from trainingsplan.analytics.dashboard import RANGES, build_dashboard
 from trainingsplan.config import get_settings
 from trainingsplan.storage.db import init_db, session_scope
 from trainingsplan.storage.models import Activity, PlanCompliance, PlannedWorkout
+from trainingsplan.version import current_release
 from trainingsplan.web.ai_api import router as ai_router
 from trainingsplan.web.fitness_api import router as fitness_router
 from trainingsplan.web.planning_api import router as planning_router
@@ -60,7 +61,12 @@ RangeKey = Annotated[str, Query(pattern="^(" + "|".join([*RANGES, "all"]) + ")$"
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "version": __version__}
+    rel = current_release()
+    return {
+        "status": "ok",
+        "version": rel.version,
+        "released": rel.released.isoformat() if rel.released else None,
+    }
 
 
 @app.get("/api/summary")
@@ -137,7 +143,7 @@ def activity_data(activity_id: int, db: DbSession) -> dict:
 
 def _page(request: Request, template: str, active: str, **ctx) -> HTMLResponse:
     return TEMPLATES.TemplateResponse(
-        request, template, {"version": __version__, "active": active, **ctx}
+        request, template, {"version": current_release().label, "active": active, **ctx}
     )
 
 
