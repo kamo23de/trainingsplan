@@ -230,7 +230,9 @@ geplanten Einheit, in der Aktivitätsansicht, im Rückblick und auf der Fitnessa
 schickt dabei den passenden Kontext mit (im Dialog unter „Was wird gesendet?“ einsehbar);
 Messreihen und GPS-Spuren nie. Mit **„Kontext kopieren“** landen Anweisung, Kontext, bisheriges Gespräch
 und die eingetippte Frage als fertiger Text in der Zwischenablage – zum Einfügen in einen
-anderen KI-Client (funktioniert auch ohne eingerichteten Anbieter).
+anderen KI-Client (funktioniert auch ohne eingerichteten Anbieter). Dessen Antwort lässt sich über **„Antwort
+einfügen“** zurückgeben: Die App zeigt den Text und liest einen `plan-changes`-Block (auch als
+`json`-Block oder ohne Kennung) als prüfbare Vorschläge mit „Übernehmen“-Knöpfen aus.
 
 **KI-gestützte Planung:** Die KI kann konkrete Änderungen einzelner Tage vorschlagen. Jeder
 Vorschlag wird geprüft (Datum, Art, Dauer, Events, Verletzungspausen) und erst nach Klick auf

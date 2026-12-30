@@ -116,11 +116,46 @@ def build_messages(context: dict, history: list[dict]) -> list[dict]:
     return msgs
 
 
+FENCE_RE = re.compile(r"```(?:json|plan-changes)?\s*(\[.*?\])\s*```", re.DOTALL)
+
+
+def _find_changes_json(text: str) -> tuple[int, int, list] | None:
+    """Sucht eine JSON-Liste mit Vorschlägen auch ohne passenden Block – etwa wenn eine
+    Antwort aus einem anderen KI-Client ohne Codeblock-Kennung eingefügt wurde."""
+    for m in FENCE_RE.finditer(text):
+        try:
+            data = json.loads(m.group(1))
+        except ValueError:
+            continue
+        if isinstance(data, list) and any(isinstance(c, dict) and "day" in c for c in data):
+            return m.start(), m.end(), data
+    decoder = json.JSONDecoder()
+    for i, ch in enumerate(text):
+        if ch != "[":
+            continue
+        try:
+            data, end = decoder.raw_decode(text, i)
+        except ValueError:
+            continue
+        if (
+            isinstance(data, list)
+            and data
+            and all(isinstance(c, dict) and "day" in c for c in data)
+        ):
+            return i, end, data
+    return None
+
+
 def split_reply(text: str) -> tuple[str, list[dict], str | None]:
     """Trennt Antworttext und Vorschlagsblock. Liefert (Text, Vorschläge, Lesefehler)."""
     match = BLOCK_RE.search(text)
     if not match:
-        return text.strip(), [], None
+        found = _find_changes_json(text)
+        if found is None:
+            return text.strip(), [], None
+        start, end, data = found
+        clean = (text[:start] + text[end:]).replace("plan-changes", "").strip()
+        return clean, [c for c in data if isinstance(c, dict)], None
     clean = (text[: match.start()] + text[match.end() :]).strip()
     try:
         raw = json.loads(match.group(1))

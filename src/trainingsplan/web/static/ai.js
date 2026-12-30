@@ -83,6 +83,16 @@
       </div>
       <div class="ai-log" id="ai-log" aria-live="polite"></div>
       <div class="ai-suggest" id="ai-suggest"></div>
+      <div class="ai-paste" id="ai-paste" hidden>
+        <label for="ai-paste-text"><strong>Antwort aus einem anderen KI-Client einfügen</strong>
+          <span class="muted">– Text und ggf. den Block <code>plan-changes</code> komplett hineinkopieren.</span></label>
+        <textarea id="ai-paste-text" rows="6" placeholder="Antwort hier einfügen …"></textarea>
+        <div class="ai-paste-actions">
+          <button type="button" class="btn primary" id="ai-paste-go">Auswerten</button>
+          <button type="button" class="btn" id="ai-paste-cancel">Abbrechen</button>
+          <span class="form-error" id="ai-paste-error" hidden></span>
+        </div>
+      </div>
       <form class="ai-form" id="ai-form">
         <textarea id="ai-input" rows="2" placeholder="Frage stellen … (Enter sendet, Umschalt+Enter neue Zeile)" required></textarea>
         <button type="submit" class="btn primary" id="ai-send">Senden</button>
@@ -90,6 +100,7 @@
       <div class="ai-foot">
         <button type="button" class="linkish" id="ai-context-toggle">Was wird gesendet?</button>
         <button type="button" class="linkish" id="ai-copy" title="Anweisung, Kontext und Gespräch für einen anderen KI-Client kopieren">Kontext kopieren</button>
+        <button type="button" class="linkish" id="ai-paste-toggle" title="Antwort eines anderen KI-Clients auswerten und Vorschläge übernehmen">Antwort einfügen</button>
         <button type="button" class="linkish" id="ai-reset">Neues Gespräch</button>
         <a class="linkish" href="/einstellungen">Einstellungen</a>
         <span class="ai-copy-msg muted" id="ai-copy-msg" aria-live="polite"></span>
@@ -110,6 +121,9 @@
     dialog.querySelector("#ai-reset").addEventListener("click", () => { state.messages = []; renderLog(); });
     dialog.querySelector("#ai-context-toggle").addEventListener("click", toggleContext);
     dialog.querySelector("#ai-copy").addEventListener("click", copyContext);
+    dialog.querySelector("#ai-paste-toggle").addEventListener("click", () => togglePaste());
+    dialog.querySelector("#ai-paste-cancel").addEventListener("click", () => togglePaste(false));
+    dialog.querySelector("#ai-paste-go").addEventListener("click", parsePasted);
     dialog.querySelector("#ai-log").addEventListener("click", onProposalClick);
     return dialog;
   }
@@ -187,6 +201,50 @@
     copyContext.t = setTimeout(() => { msg.textContent = ""; }, 6000);
   }
 
+  function togglePaste(show) {
+    const box = dialog.querySelector("#ai-paste");
+    box.hidden = show === undefined ? !box.hidden : !show;
+    dialog.querySelector("#ai-paste-error").hidden = true;
+    if (!box.hidden) dialog.querySelector("#ai-paste-text").focus();
+  }
+
+  async function parsePasted() {
+    const ta = dialog.querySelector("#ai-paste-text");
+    const err = dialog.querySelector("#ai-paste-error");
+    const text = ta.value.trim();
+    err.hidden = true;
+    if (!text) { err.textContent = "Bitte zuerst die Antwort einfügen."; err.hidden = false; return; }
+    const btn = dialog.querySelector("#ai-paste-go");
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/ai/parse", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: state.scope, text }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || `Fehler ${r.status}`);
+      // Im Verlauf festhalten – eine spätere Frage an die eingestellte KI kennt die Antwort dann
+      if (!state.messages.length) {
+        const q = dialog.querySelector("#ai-input").value.trim();
+        state.messages.push({ role: "user", content: q || "(Frage in einem anderen KI-Client gestellt)" });
+        dialog.querySelector("#ai-input").value = "";
+      }
+      state.messages.push({
+        role: "assistant", content: text, display: d.reply, proposals: d.proposals,
+        parse_error: d.parse_error, external: true,
+      });
+      ta.value = "";
+      togglePaste(false);
+      state.error = null;
+      renderLog();
+    } catch (e) {
+      err.textContent = e.message;
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function proposalCard(p, i, msgIndex) {
     const cur = (p.current || []).map((c) => `${esc(c.title)}${c.hours ? ` (${fmtH(c.hours)})` : ""}`).join(", ") || "nichts geplant";
     const neu = p.kind === "rest" ? "Ruhetag" : `${esc(p.title || p.kind_label)} · ${fmtH(p.hours)}`;
@@ -197,7 +255,7 @@
       <div class="ai-prop-day">${esc(p.weekday || "")} ${p.day ? fmtDay(p.day) : "?"}</div>
       <div class="ai-prop-body">
         <div><span class="muted">bisher:</span> ${cur}</div>
-        <div><span class="muted">neu:</span> <strong>${neu}</strong> <span class="muted">(${esc(p.kind_label)})</span></div>
+        <div><span class="muted">neu:</span> <strong>${neu}</strong>${p.title ? ` <span class="muted">(${esc(p.kind_label)})</span>` : ""}</div>
         ${p.reason ? `<div class="muted">${esc(p.reason)}</div>` : ""}
         ${!p.valid ? `<div class="form-error">${esc(p.problem)}</div>` : ""}
       </div>
@@ -211,7 +269,7 @@
       if (m.role === "user") return `<div class="ai-msg user">${md(m.content)}</div>`;
       const props = m.proposals || [];
       const open = props.filter((p) => p.valid && !p.applied).length;
-      return `<div class="ai-msg assistant">${md(m.display ?? m.content)}
+      return `<div class="ai-msg assistant${m.external ? " external" : ""}">${m.external ? `<div class="ai-source">aus anderem KI-Client eingefügt</div>` : ""}${md(m.display ?? m.content)}
         ${m.parse_error ? `<p class="form-error">${esc(m.parse_error)}</p>` : ""}
         ${props.length ? `<div class="ai-props"><h4>Vorgeschlagene Änderungen</h4>
           <ul>${props.map((p, i) => proposalCard(p, i, idx)).join("")}</ul>
