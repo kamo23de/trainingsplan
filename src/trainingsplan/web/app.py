@@ -60,7 +60,7 @@ RangeKey = Annotated[str, Query(pattern="^(" + "|".join([*RANGES, "all"]) + ")$"
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, str | None]:
     rel = current_release()
     return {
         "status": "ok",
