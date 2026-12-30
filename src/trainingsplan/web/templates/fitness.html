@@ -102,14 +102,51 @@
       <div><h3>Taillenumfang (cm) <span class="m-stats" id="stats-waist"></span></h3><div class="chart m-chart" id="chart-waist"></div></div>
       <div><h3>Blutdruck (mmHg) <span class="m-stats" id="stats-bp"></span></h3><div class="chart m-chart" id="chart-bp"></div></div>
     </div>
-    <details class="measure-list">
-      <summary>Alle Einträge als Tabelle</summary>
+    <details class="measure-list" id="measure-list">
+      <summary>Einträge im Zeitraum als Tabelle <span class="muted" id="measure-count"></span></summary>
+      <p class="muted small-note">Zum Korrigieren oder Ergänzen auf den Stift klicken – oder direkt auf einen Punkt in den Diagrammen. Der Papierkorb löscht den Eintrag.</p>
       <p class="muted small-note" id="measure-source" hidden><span class="src-tag">G</span> = aus Garmin übernommen (Gewicht von der Waage, Ruhepuls von der Uhr).
         Eigene Einträge haben Vorrang und werden beim Sync nicht überschrieben.</p>
       <div class="table-wrap"><table id="table-measures"></table></div>
     </details>
   </article>
 </section>
+
+<dialog id="measure-dialog" aria-labelledby="measure-dialog-title">
+  <form id="edit-form" method="dialog" class="stack-form">
+    <div class="info-head">
+      <h3 id="measure-dialog-title">Messung bearbeiten</h3>
+      <button type="button" class="info-close-btn" data-close aria-label="Schließen">×</button>
+    </div>
+    <input type="hidden" name="id">
+    <div class="form-row">
+      <label>Datum <input type="date" name="day" required></label>
+      <label><span>Gewicht (kg) <span class="src-tag" data-src="weight_kg" hidden title="aus Garmin übernommen">G</span></span>
+        <input type="number" name="weight_kg" min="30" max="250" step="0.1"></label>
+      <label><span>Körperfett (%) <span class="src-tag" data-src="body_fat_pct" hidden title="aus Garmin übernommen">G</span></span>
+        <input type="number" name="body_fat_pct" min="3" max="60" step="0.1"></label>
+    </div>
+    <div class="form-row">
+      <label>Taille (cm) <input type="number" name="waist_cm" min="40" max="200" step="0.5"></label>
+      <label><span>Ruhepuls (/min) <span class="src-tag" data-src="rest_hr_bpm" hidden title="aus Garmin übernommen">G</span></span>
+        <input type="number" name="rest_hr_bpm" min="25" max="120" step="1"></label>
+    </div>
+    <div class="form-row">
+      <label>Blutdruck oben (mmHg) <input type="number" name="systolic_mmhg" min="70" max="250" step="1"></label>
+      <label>Blutdruck unten (mmHg) <input type="number" name="diastolic_mmhg" min="40" max="150" step="1"></label>
+    </div>
+    <label>Notiz <input type="text" name="note" maxlength="500"></label>
+    <p class="muted small-note" id="edit-garmin-note" hidden>Mit <span class="src-tag">G</span> markierte Werte stammen aus Garmin.
+      Änderst du sie, gilt dein Wert und der Sync überschreibt ihn nicht mehr. Leerst du sie, trägt der Sync sie nicht wieder ein.</p>
+    <p class="form-error" id="edit-error" hidden></p>
+    <div class="form-actions">
+      <button type="button" class="btn danger" id="edit-delete">Löschen</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Abbrechen</button>
+      <button type="submit" class="btn primary">Speichern</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_url('fitness.js') }}"></script>

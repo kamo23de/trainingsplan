@@ -245,6 +245,7 @@
     try { localStorage.setItem(RANGE_KEY, JSON.stringify(range)); } catch { /* egal */ }
     syncRangeControls();
     renderMeasureCharts();
+    renderTable();
   }
 
   document.getElementById("measure-presets").addEventListener("click", (e) => {
@@ -327,31 +328,101 @@
         el.textContent = `Ø ${f(avg)} · min ${f(Math.min(...vals))} · max ${f(Math.max(...vals))}`;
       }
     };
+    // Klick auf einen Punkt öffnet den Eintrag dieses Tages
+    ["chart-weight", "chart-rhr", "chart-waist", "chart-bp"].forEach((id) => {
+      const c = chart(id);
+      c.off("click");
+      c.on("click", (p) => {
+        const day = String(p.value && p.value[0]).slice(0, 10);
+        const m = data.measurements.find((x) => x.day === day);
+        if (m) openEdit(m);
+      });
+    });
     draw("chart-weight", "stats-weight", [["Gewicht", "weight_kg", 1]], "kg", true);
     draw("chart-rhr", "stats-rhr", [["Ruhepuls", "rest_hr_bpm", 1]], "/min", true);
     draw("chart-waist", "stats-waist", [["Taille", "waist_cm", 1]], "cm");
     draw("chart-bp", "stats-bp", [["oben", "systolic_mmhg", 1], ["unten", "diastolic_mmhg", 2]], "mmHg");
   }
 
+  let lastEdited = null;
+  const svg = (paths) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const ICON_EDIT = svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>');
+  const ICON_DELETE = svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>');
+
   function renderTable() {
-    const ms = data.measurements;
+    // Nur Einträge im gewählten Zeitraum – bei täglichen Garmin-Werten sonst sehr lang
+    const [from, to] = rangeBounds();
+    const ms = data.measurements.filter((m) => m.day >= from && m.day <= to);
     const cell = (v, d = 1) => (v == null ? "" : d ? nf1.format(v) : nf0.format(v));
     const g = (m, f) => (m.garmin_fields.includes(f) && m[f] != null ? ' <span class="src-tag" title="aus Garmin übernommen">G</span>' : "");
+    document.getElementById("measure-count").textContent = `(${ms.length})`;
     document.getElementById("table-measures").innerHTML = ms.length
       ? `<thead><tr><th>Datum</th><th class="num">Gewicht</th><th class="num">Körperfett</th><th class="num">Taille</th><th class="num">Ruhepuls</th><th class="num">Blutdruck</th><th>Notiz</th><th></th></tr></thead>
-         <tbody>${ms.map((m) => `<tr>
+         <tbody>${ms.map((m) => `<tr${m.id === lastEdited ? ' class="edited"' : ""}>
            <td>${fmtDate(m.day)}</td><td class="num">${cell(m.weight_kg)}${g(m, "weight_kg")}</td>
-           <td class="num">${m.body_fat_pct == null ? "" : nf1.format(m.body_fat_pct) + " %"}</td>
+           <td class="num">${m.body_fat_pct == null ? "" : nf1.format(m.body_fat_pct) + " %"}${g(m, "body_fat_pct")}</td>
            <td class="num">${cell(m.waist_cm)}</td>
            <td class="num">${cell(m.rest_hr_bpm, 0)}${g(m, "rest_hr_bpm")}</td>
            <td class="num">${m.systolic_mmhg ? `${m.systolic_mmhg}/${m.diastolic_mmhg}` : ""}</td>
            <td>${esc(m.note || "")}</td>
-           <td><button class="btn danger small" data-delete="${m.id}" aria-label="Eintrag vom ${fmtDate(m.day)} löschen">Löschen</button></td>
+           <td class="row-actions">
+             <button type="button" class="icon-btn" data-edit="${m.id}" title="Bearbeiten" aria-label="Eintrag vom ${fmtDate(m.day)} bearbeiten">${ICON_EDIT}</button>
+             <button type="button" class="icon-btn danger" data-delete="${m.id}" title="Löschen" aria-label="Eintrag vom ${fmtDate(m.day)} löschen">${ICON_DELETE}</button>
+           </td>
          </tr>`).join("")}</tbody>`
-      : `<tbody><tr><td class="muted">Noch keine Einträge.</td></tr></tbody>`;
+      : `<tbody><tr><td class="muted">Keine Einträge in diesem Zeitraum.</td></tr></tbody>`;
     const hasGarmin = ms.some((m) => m.garmin_fields.length);
     document.getElementById("measure-source").hidden = !hasGarmin;
   }
+
+  // --- Eintrag bearbeiten -------------------------------------------------------
+  const editDialog = document.getElementById("measure-dialog");
+  const editForm = document.getElementById("edit-form");
+  const EDIT_FIELDS = ["weight_kg", "body_fat_pct", "waist_cm", "rest_hr_bpm", "systolic_mmhg", "diastolic_mmhg"];
+
+  function openEdit(m) {
+    const f = editForm.elements;
+    document.getElementById("edit-error").hidden = true;
+    f.id.value = m.id;
+    f.day.value = m.day;
+    f.day.max = todayIso();
+    for (const k of EDIT_FIELDS) f[k].value = m[k] ?? "";
+    f.note.value = m.note || "";
+    let anyGarmin = false;
+    editForm.querySelectorAll("[data-src]").forEach((tag) => {
+      const on = m.garmin_fields.includes(tag.dataset.src) && m[tag.dataset.src] != null;
+      tag.hidden = !on;
+      anyGarmin ||= on;
+    });
+    document.getElementById("edit-garmin-note").hidden = !anyGarmin;
+    document.getElementById("measure-dialog-title").textContent = `Messung vom ${fmtDate(m.day)}`;
+    editDialog.showModal();
+  }
+
+  editDialog.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) editDialog.close();
+  });
+
+  editForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = editForm.elements;
+    const body = { day: f.day.value, note: f.note.value.trim() || null };
+    for (const k of EDIT_FIELDS) body[k] = num(f[k].value);
+    const id = Number(f.id.value);
+    if (await send(`/api/measurements/${id}`, "PUT", body, document.getElementById("edit-error"))) {
+      lastEdited = id;
+      editDialog.close();
+      load();
+    }
+  });
+
+  document.getElementById("edit-delete").addEventListener("click", async () => {
+    const f = editForm.elements;
+    if (!window.confirm(`Eintrag vom ${fmtDate(f.day.value)} löschen? Werte aus Garmin kommen beim nächsten Sync wieder.`)) return;
+    await fetch(`/api/measurements/${f.id.value}`, { method: "DELETE" });
+    editDialog.close();
+    load();
+  });
 
   function fillProfile() {
     const f = document.getElementById("profile-form");
@@ -426,10 +497,18 @@
   });
 
   document.getElementById("table-measures").addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-delete]");
-    if (!btn) return;
-    if (!window.confirm("Diesen Eintrag löschen?")) return;
-    await fetch(`/api/measurements/${btn.dataset.delete}`, { method: "DELETE" });
+    const edit = e.target.closest("[data-edit]");
+    if (edit) {
+      const m = data.measurements.find((x) => x.id === Number(edit.dataset.edit));
+      if (m) openEdit(m);
+      return;
+    }
+    const del = e.target.closest("[data-delete]");
+    if (!del) return;
+    const m = data.measurements.find((x) => x.id === Number(del.dataset.delete));
+    const garmin = m && m.garmin_fields.length ? " Werte aus Garmin kommen beim nächsten Sync wieder." : "";
+    if (!window.confirm(`Eintrag vom ${m ? fmtDate(m.day) : ""} löschen?${garmin}`)) return;
+    await fetch(`/api/measurements/${del.dataset.delete}`, { method: "DELETE" });
     load();
   });
 

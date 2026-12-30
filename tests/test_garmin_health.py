@@ -233,3 +233,60 @@ def test_manual_correction_stops_garmin_updates():
         db.commit()
         m = db.scalar(select(BodyMeasurement))
         assert m.rest_hr_bpm == 50
+
+
+def test_edit_measurement_corrects_and_clears_garmin_values():
+    init_db()
+    with get_sessionmaker()() as db:
+        apply_health(
+            db,
+            {date(2026, 12, 8): {"weight_kg": 76.2, "body_fat_pct": 25.3}},
+            {date(2026, 12, 8): 47},
+        )
+        db.commit()
+        mid = db.scalar(select(BodyMeasurement.id))
+    app = __import__("trainingsplan.web.app", fromlist=["app"]).app
+    with TestClient(app) as client:
+        # Gewicht korrigieren, Körperfett leeren, Ruhepuls lassen, Blutdruck ergänzen
+        r = client.put(
+            f"/api/measurements/{mid}",
+            json={
+                "day": "2026-12-08",
+                "weight_kg": 75.9,
+                "body_fat_pct": None,
+                "rest_hr_bpm": 47,
+                "systolic_mmhg": 122,
+                "diastolic_mmhg": 78,
+            },
+        )
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["weight_kg"] == 75.9 and d["body_fat_pct"] is None
+        assert d["garmin_fields"] == ["rest_hr_bpm"]
+        assert d["blocked_fields"] == ["body_fat_pct"]
+    with get_sessionmaker()() as db:
+        stats = apply_health(
+            db,
+            {date(2026, 12, 8): {"weight_kg": 76.2, "body_fat_pct": 25.3}},
+            {date(2026, 12, 8): 46},
+        )
+        db.commit()
+        m = db.get(BodyMeasurement, mid)
+        assert m.weight_kg == 75.9  # eigene Korrektur bleibt
+        assert m.body_fat_pct is None  # bewusst geleert, nicht wieder gefüllt
+        assert m.rest_hr_bpm == 46  # weiterhin aus Garmin
+        assert m.systolic_mmhg == 122
+        assert stats.kept_manual == 2
+    with TestClient(app) as client:
+        # Körperfett später selbst eintragen hebt die Sperre auf
+        r = client.post("/api/measurements", json={"day": "2026-12-08", "body_fat_pct": 24.8})
+        assert r.json()["blocked_fields"] == [] and r.json()["body_fat_pct"] == 24.8
+
+
+def test_edit_measurement_to_existing_day_conflicts():
+    app = __import__("trainingsplan.web.app", fromlist=["app"]).app
+    with TestClient(app) as client:
+        a = client.post("/api/measurements", json={"day": "2026-12-01", "weight_kg": 77}).json()
+        client.post("/api/measurements", json={"day": "2026-12-02", "weight_kg": 77})
+        r = client.put(f"/api/measurements/{a['id']}", json={"day": "2026-12-02", "weight_kg": 77})
+        assert r.status_code == 409
