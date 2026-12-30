@@ -395,6 +395,14 @@ dialog#workout-dialog.wide { width: min(52rem, calc(100% - 2rem)); max-height: c
 .multiples h3 { font-size: .8rem; font-weight: 600; color: var(--text-secondary); margin: 0 0 .2rem; }
 @media (max-width: 1100px) { .multiples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .multiples { grid-template-columns: 1fr; } .stack-form .span-2 { grid-column: auto; } }
+.measure-head { flex-wrap: wrap; gap: .6rem; }
+.measure-range { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.range-dates { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; color: var(--text-secondary); }
+.range-dates input { font: inherit; color: var(--text-primary); }
+.multiples.measure-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1.5rem; }
+.chart.m-chart { height: 240px; }
+.m-stats { font-weight: 400; color: var(--text-muted); margin-left: .4rem; }
+@media (max-width: 800px) { .multiples.measure-charts { grid-template-columns: 1fr; } }
 .measure-list { margin: .6rem 0 .5rem; }
 .measure-list summary { cursor: pointer; color: var(--text-secondary); font-size: .85rem; margin-bottom: .4rem; }
 .btn.small { font-size: .75rem; padding: .15rem .5rem; }
