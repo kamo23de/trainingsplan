@@ -159,3 +159,60 @@ def chat(
     if not text.strip():
         raise AIError("Die KI hat eine leere Antwort geliefert.")
     return text
+
+
+def list_models(
+    provider: str,
+    url: str,
+    api_key: str | None,
+    transport: httpx.BaseTransport | None = None,
+) -> list[dict]:
+    """Verfügbare Modelle des Anbieters: ``[{"id": ..., "label": ...}]``.
+
+    Anthropic: ``GET {url}/v1/models`` (seitenweise), OpenAI-kompatibel:
+    ``GET {url}/models`` – das liefern auch Ollama und LM Studio.
+    """
+    base = url.rstrip("/").removesuffix("/v1/messages").removesuffix("/chat/completions")
+    if provider == "anthropic":
+        endpoint = base if base.endswith("/v1/models") else f"{base}/v1/models"
+        headers = {"x-api-key": api_key or "", "anthropic-version": "2023-06-01"}
+    else:
+        endpoint = base if base.endswith("/models") else f"{base}/models"
+        headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
+
+    models: list[dict] = []
+    params: dict = {"limit": 100} if provider == "anthropic" else {}
+    try:
+        with httpx.Client(timeout=20, transport=transport) as client:
+            for _ in range(20):  # Sicherheitsgrenze für Seiten
+                resp = client.get(endpoint, headers=headers, params=params)
+                if resp.status_code in (401, 403):
+                    raise AIError("Der API-Schlüssel wurde abgelehnt.")
+                if resp.status_code == 404:
+                    raise AIError(f"Unter {endpoint} gibt es keine Modellliste.")
+                if resp.status_code >= 400:
+                    raise AIError(f"Fehler {resp.status_code}: {_error_text(resp)}")
+                data = resp.json()
+                for m in data.get("data") or data.get("models") or []:
+                    mid = m.get("id") or m.get("name") or m.get("model")
+                    if mid:
+                        models.append({"id": mid, "label": m.get("display_name") or mid})
+                if provider == "anthropic" and data.get("has_more") and data.get("last_id"):
+                    params = {"limit": 100, "after_id": data["last_id"]}
+                    continue
+                break
+    except httpx.TimeoutException as exc:
+        raise AIError("Der Dienst hat nicht rechtzeitig geantwortet.") from exc
+    except httpx.HTTPError as exc:
+        raise AIError(f"Keine Verbindung zu {endpoint}: {exc}") from exc
+    except ValueError as exc:
+        raise AIError("Die Antwort war keine gültige Modellliste.") from exc
+
+    seen, unique = set(), []
+    for m in models:
+        if m["id"] not in seen:
+            seen.add(m["id"])
+            unique.append(m)
+    if provider != "anthropic":
+        unique.sort(key=lambda m: m["id"].lower())  # Anthropic liefert schon neueste zuerst
+    return unique

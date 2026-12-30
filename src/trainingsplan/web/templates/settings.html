@@ -17,14 +17,21 @@
         </label>
       </div>
       <div class="form-row">
-        <label>Modell
-          <input name="model" required placeholder="z. B. claude-sonnet-5-5">
-        </label>
         <label class="span-2">API-Schlüssel
           <input name="api_key" type="password" autocomplete="new-password" placeholder="leer lassen = unverändert">
         </label>
       </div>
       <p class="muted small-note" id="ai-key-note"></p>
+      <div class="form-row model-row">
+        <label class="span-2">Modell
+          <span class="model-pick">
+            <select id="ai-model-select" aria-label="Modell auswählen" hidden></select>
+            <input name="model" required placeholder="z. B. claude-sonnet-5-5">
+            <button type="button" class="btn" id="ai-load-models">Modelle laden</button>
+          </span>
+        </label>
+      </div>
+      <p class="muted small-note" id="ai-models-note">Sind Adresse und Schlüssel eingetragen, lädt die Seite die verfügbaren Modelle des Anbieters.</p>
       <p class="form-error" id="ai-error" hidden></p>
       <div class="form-actions">
         <button type="submit" class="btn primary">Speichern</button>
@@ -54,6 +61,68 @@
   const msg = document.getElementById("ai-msg");
   const err = document.getElementById("ai-error");
   let providers = {};
+  let keySet = false;
+  const select = document.getElementById("ai-model-select");
+  const note = document.getElementById("ai-models-note");
+  const OTHER = "__other__";
+  let loadSeq = 0;
+  let lastSig = null;
+
+  function useSelect(models) {
+    const current = f.model.value.trim();
+    const known = models.some((m) => m.id === current);
+    const chosenOther = !select.hidden && select.value === OTHER;
+    select.innerHTML = models.map((m) => `<option value="${m.id}">${m.label === m.id ? m.id : `${m.label} (${m.id})`}</option>`).join("")
+      + `<option value="${OTHER}">Anderes Modell eingeben …</option>`;
+    select.hidden = false;
+    if (known) { select.value = current; f.model.hidden = true; }
+    else if (current || chosenOther) { select.value = OTHER; f.model.hidden = false; }
+    else { select.value = models[0].id; f.model.value = models[0].id; f.model.hidden = true; }
+  }
+
+  function useInput() {
+    select.hidden = true;
+    f.model.hidden = false;
+  }
+
+  async function loadModels(manual = false) {
+    const url = f.url.value.trim();
+    const key = f.api_key.value.trim();
+    const needsKey = f.provider.value === "anthropic" || url.includes("api.openai.com");
+    if (!/^https?:\/\/.+/.test(url)) { if (manual) note.textContent = "Bitte zuerst eine gültige Adresse eintragen."; return; }
+    if (needsKey && !key && !keySet) { if (manual) note.textContent = "Bitte zuerst den API-Schlüssel eintragen."; useInput(); return; }
+    const sig = `${f.provider.value}|${url}|${key}`;
+    if (!manual && sig === lastSig) return; // schon geladen
+    const seq = ++loadSeq;
+    note.textContent = "Lade Modelle …";
+    const r = await fetch("/api/ai/models", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: f.provider.value, url, api_key: key || null }),
+    });
+    if (seq !== loadSeq) return; // neuere Anfrage läuft
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      note.textContent = `Modelle konnten nicht geladen werden: ${String(d.detail || r.status).replace(/\.$/, "")}. Modellname bitte von Hand eintragen.`;
+      useInput();
+      return;
+    }
+    if (!d.models.length) {
+      note.textContent = "Der Dienst meldet keine Modelle. Modellname bitte von Hand eintragen.";
+      useInput();
+      return;
+    }
+    lastSig = sig;
+    useSelect(d.models);
+    note.textContent = `${d.models.length} Modell${d.models.length === 1 ? "" : "e"} verfügbar.`;
+  }
+
+  select.addEventListener("change", () => {
+    if (select.value === OTHER) { f.model.hidden = false; f.model.value = ""; f.model.focus(); }
+    else { f.model.value = select.value; f.model.hidden = true; }
+  });
+  document.getElementById("ai-load-models").addEventListener("click", () => loadModels(true));
+  f.url.addEventListener("change", () => loadModels());
+  f.api_key.addEventListener("change", () => loadModels());
 
   function show(d) {
     providers = d.providers;
@@ -67,12 +136,16 @@
       ? `Schlüssel hinterlegt${d.key_hint ? ` (${d.key_hint})` : ""}. Zum Ändern neuen Schlüssel eintragen.`
       : "Noch kein Schlüssel hinterlegt. Für lokale Modelle (Ollama, LM Studio) meist nicht nötig.";
     document.getElementById("ai-delete-key").hidden = !d.key_set;
+    keySet = d.key_set;
     document.getElementById("ai-state").innerHTML = d.ready
       ? `<span class="pill pill-good">eingerichtet</span> <span class="muted">${d.model}</span>`
       : `<span class="pill pill-warn">noch nicht eingerichtet</span>`;
   }
 
-  async function load() { show(await (await fetch("/api/ai/settings")).json()); }
+  async function load() {
+    show(await (await fetch("/api/ai/settings")).json());
+    loadModels();
+  }
 
   async function save(extra = {}) {
     err.hidden = true;
@@ -97,6 +170,8 @@
     if (!f.url.value || defaults.includes(f.url.value)) f.url.value = p.url;
     const models = Object.values(providers).map((x) => x.model);
     if (!f.model.value || models.includes(f.model.value)) f.model.value = p.model;
+    useInput();
+    loadModels();
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
   document.getElementById("ai-delete-key").addEventListener("click", () => {
