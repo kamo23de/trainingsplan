@@ -557,3 +557,30 @@ table.climbs { width: 100%; font-size: .85rem; }
 @media (prefers-color-scheme: dark) { .event-map .leaflet-tile-pane { filter: brightness(.85) contrast(1.05); } }
 dialog#event-dialog { max-height: calc(100vh - 2rem); overflow-y: auto; }
 #gpx-download { text-decoration: none; }
+
+/* Aktivitäten-Tabelle im Rückblick: scrollbar, sortierbar, mit Filterzeile */
+.act-scroll { max-height: min(70vh, 40rem); overflow: auto; border: 1px solid var(--grid); border-radius: .5rem; }
+table.activities { margin-bottom: 0; }
+table.activities thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 2; vertical-align: top;
+  box-shadow: inset 0 -1px 0 var(--grid); }
+.th-title { display: flex; gap: .3rem; align-items: center; min-height: 1.4rem; }
+th.num .th-title { justify-content: flex-end; }
+.th-filter { margin-top: .3rem; min-height: 1.6rem; }
+.sort-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: .25rem; align-items: center; }
+th[aria-sort="ascending"] .sort-btn, th[aria-sort="descending"] .sort-btn { color: var(--text-primary); font-weight: 600; }
+.sort-arrow { font-size: .65rem; min-width: .6rem; }
+.min-filter { width: 4.6rem; padding: .2rem .35rem; font: inherit; font-size: .8rem; text-align: right; border: 1px solid var(--border);
+  border-radius: .35rem; background: var(--surface-1); color: var(--text-primary); }
+.min-filter:not(:placeholder-shown) { border-color: var(--series-1); }
+.min-filter.invalid { border-color: var(--status-bad, #d03b3b); }
+.art-filter { position: relative; font-weight: 400; }
+.art-filter summary { cursor: pointer; list-style: none; font-size: .8rem; padding: .2rem .45rem; border: 1px solid var(--border);
+  border-radius: .35rem; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
+.art-filter summary::-webkit-details-marker { display: none; }
+.art-filter summary::after { content: " ▾"; color: var(--text-secondary); }
+.art-menu { position: absolute; top: calc(100% + .25rem); left: 0; z-index: 5; display: grid; gap: .3rem; padding: .55rem .7rem;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: .5rem; box-shadow: 0 6px 20px rgb(0 0 0 / .18); min-width: 8rem; }
+.art-menu label { display: flex; gap: .4rem; align-items: center; color: var(--text-primary); cursor: pointer; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--series-1); font: inherit; cursor: pointer; text-align: left; font-size: .8rem; }
+.th-title .info-btn { margin: 0; }
+.sort-arrow:empty { display: none; }

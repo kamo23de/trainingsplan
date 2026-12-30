@@ -132,3 +132,12 @@ def test_cross_training_has_own_categories(db):
         "Rudern",
         "Kraft",
     ]
+
+
+def test_activities_list_covers_period(db):
+    d = build_dashboard(db, "1y", TODAY)
+    acts = d["activities"]
+    assert len(acts) == d["kpis"]["activities"] == 3
+    assert [a["date"] for a in acts] == sorted((a["date"] for a in acts), reverse=True)
+    assert {"category", "hours", "km", "elevation_m", "np_w", "plan_score"} <= acts[0].keys()
+    assert len(build_dashboard(db, "all", TODAY)["activities"]) == 4

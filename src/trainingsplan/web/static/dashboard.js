@@ -220,11 +220,126 @@
     chart("chart-ftp").setOption(o, true);
   }
 
-  function activityTable(id, rows) {
-    const head = `<thead><tr><th>Datum</th><th>Name</th><th>Art</th><th class="num">Dauer</th>
-      <th class="num">km</th><th class="num">hm</th><th class="num">NP</th><th class="num">Ø HF</th>
-      <th class="num">TSS</th><th class="num">Plan ${infoButton("compliance")}</th></tr></thead>`;
-    const body = rows.map((r) => `<tr class="clickable" data-activity="${r.id}" tabindex="0" title="Details anzeigen">
+  // ---------------------------------------------------------------------------
+  // Aktivitäten: eine scrollbare Tabelle mit Sortierung und Mindestwert-Filtern
+  const ART_GROUPS = [
+    ["Rad", ["Rad", "eBike"]], ["Kraft", ["Kraft"]], ["Rudern", ["Rudern"]],
+    ["Laufen", ["Laufen"]], ["Sonstiges", ["Sonstige"]],
+  ];
+  const COLUMNS = [
+    { key: "date", label: "Datum" },
+    { key: "name", label: "Name" },
+    { key: "category", label: "Art", filter: "art" },
+    { key: "hours", label: "Dauer", num: true, filter: "min", unit: "h", hint: "z. B. 4 oder 4:30" },
+    { key: "km", label: "km", num: true, filter: "min", unit: "km" },
+    { key: "elevation_m", label: "hm", num: true, filter: "min", unit: "hm" },
+    { key: "np_w", label: "NP", num: true, filter: "min", unit: "W" },
+    { key: "avg_hr", label: "Ø HF", num: true },
+    { key: "tss", label: "TSS", num: true },
+    { key: "plan_score", label: "Plan", num: true, info: "compliance" },
+  ];
+  const DEFAULT_SORT = { key: "date", dir: "desc" };
+  const act = {
+    rows: [],
+    sort: readJson("actSort") || { ...DEFAULT_SORT },
+    filter: Object.assign({ art: ART_GROUPS.map(([g]) => g) }, readJson("actFilter") || {}),
+  };
+
+  function readJson(key) {
+    try { return JSON.parse(localStorageGet(key) || "null"); } catch { return null; }
+  }
+  function saveAct() {
+    localStorageSet("actSort", JSON.stringify(act.sort));
+    localStorageSet("actFilter", JSON.stringify(act.filter));
+  }
+
+  // "4,5" → 4.5; bei der Dauer auch "4:30" → 4.5
+  function parseMin(text, col) {
+    const t = String(text ?? "").trim().replace(",", ".");
+    if (!t) return null;
+    if (col === "hours" && t.includes(":")) {
+      const [h, m] = t.split(":");
+      const v = Number(h || 0) + Number(m || 0) / 60;
+      return Number.isFinite(v) ? v : null;
+    }
+    const v = Number(t);
+    return Number.isFinite(v) ? v : null;
+  }
+
+  function artSummary() {
+    const sel = act.filter.art;
+    if (sel.length === ART_GROUPS.length) return "Alle";
+    if (!sel.length) return "Keine";
+    return sel.join(", ");
+  }
+
+  function filterControl(c) {
+    if (c.filter === "art") {
+      return `<details class="art-filter"><summary>${esc(artSummary())}</summary><div class="art-menu">
+        ${ART_GROUPS.map(([g]) => `<label><input type="checkbox" data-art="${g}" ${act.filter.art.includes(g) ? "checked" : ""}> ${g}</label>`).join("")}
+        <button type="button" class="link-btn" data-art-all>Alle</button></div></details>`;
+    }
+    if (c.filter === "min") {
+      return `<input class="min-filter" type="text" inputmode="decimal" data-min="${c.key}"
+        value="${esc(act.filter[c.key] ?? "")}" placeholder="≥ ${c.unit}" aria-label="${c.label} mindestens (${c.unit})"
+        title="Nur Einheiten ab diesem Wert${c.hint ? " – " + c.hint : ""}">`;
+    }
+    return "";
+  }
+
+  function renderActivityHead() {
+    const table = document.getElementById("table-activities");
+    const cells = COLUMNS.map((c) => {
+      const active = act.sort.key === c.key;
+      const aria = active ? (act.sort.dir === "asc" ? "ascending" : "descending") : "none";
+      const arrow = active ? (act.sort.dir === "asc" ? "▲" : "▼") : "";
+      return `<th class="${c.num ? "num " : ""}sortable" aria-sort="${aria}">
+        <div class="th-title"><button type="button" class="sort-btn" data-sort="${c.key}" title="Nach ${c.label} sortieren">${c.label}<span class="sort-arrow" aria-hidden="true">${arrow}</span></button>${c.info ? infoButton(c.info) : ""}</div>
+        <div class="th-filter">${filterControl(c)}</div></th>`;
+    }).join("");
+    table.innerHTML = `<thead><tr>${cells}</tr></thead><tbody></tbody>`;
+  }
+
+  // Nur Pfeile und aria-sort aktualisieren, damit Filtereingaben den Fokus behalten
+  function updateSortIndicators() {
+    actTable.querySelectorAll("th.sortable").forEach((th) => {
+      const key = th.querySelector("[data-sort]").dataset.sort;
+      const active = act.sort.key === key;
+      th.setAttribute("aria-sort", active ? (act.sort.dir === "asc" ? "ascending" : "descending") : "none");
+      th.querySelector(".sort-arrow").textContent = active ? (act.sort.dir === "asc" ? "▲" : "▼") : "";
+    });
+  }
+
+  function filteredSorted() {
+    const cats = new Set(ART_GROUPS.filter(([g]) => act.filter.art.includes(g)).flatMap(([, c]) => c));
+    const mins = COLUMNS.filter((c) => c.filter === "min")
+      .map((c) => [c.key, parseMin(act.filter[c.key], c.key)]).filter(([, v]) => v != null);
+    const rows = act.rows.filter((r) => cats.has(r.category)
+      && mins.every(([k, v]) => r[k] != null && r[k] >= v));
+    const { key, dir } = act.sort;
+    const sign = dir === "asc" ? 1 : -1;
+    const value = (r) => key === "plan_score" && r.plan_confirm ? null : r[key];
+    return rows.sort((a, b) => {
+      const va = value(a), vb = value(b);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;   // leere Werte immer ans Ende
+      if (vb == null) return -1;
+      if (typeof va === "string") return sign * va.localeCompare(vb, "de");
+      return sign * (va - vb);
+    });
+  }
+
+  function renderActivityBody() {
+    const rows = filteredSorted();
+    const tbody = document.querySelector("#table-activities tbody");
+    document.getElementById("act-count").textContent =
+      rows.length === act.rows.length ? `${nf0.format(rows.length)} Aktivitäten.`
+        : `${nf0.format(rows.length)} von ${nf0.format(act.rows.length)} Aktivitäten.`;
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="${COLUMNS.length}" class="muted">${act.rows.length ? "Keine Aktivität passt zu den Filtern" : "Keine Einträge im Zeitraum"}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map((r) => `<tr class="clickable" data-activity="${r.id}" tabindex="0" title="Details anzeigen">
       <td>${fmtDate(r.date)} ${r.date.slice(11)}</td>
       <td>${esc(r.name) || '<span class="muted">–</span>'}</td>
       <td><span class="swatch" style="background:${series(CATEGORY_SLOT[r.category])}"></span>${r.category}</td>
@@ -236,9 +351,51 @@
       <td class="num" title="${r.load_basis === "hr" ? "aus Herzfrequenz" : r.load_basis === "power" ? "aus Leistung" : ""}">${r.tss ?? "–"}${r.load_basis === "hr" ? "*" : ""}</td>
       <td class="num">${r.plan_confirm ? TP.scoreBadge({ needs_confirmation: true }) : r.plan_score != null ? TP.scoreBadge({ score: r.plan_score, rating: r.plan_score >= 8 ? "gut" : r.plan_score >= 5 ? "teilweise" : "abweichend", planned_title: r.plan_title }) : '<span class="muted">–</span>'}</td>
     </tr>`).join("");
-    document.getElementById(id).innerHTML = rows.length ? head + `<tbody>${body}</tbody>`
-      : `<tbody><tr><td class="muted">Keine Einträge im Zeitraum</td></tr></tbody>`;
   }
+
+  function activityTable(rows) {
+    act.rows = rows;
+    if (!document.querySelector("#table-activities thead")) renderActivityHead();
+    renderActivityBody();
+  }
+
+  const actTable = document.getElementById("table-activities");
+  actTable.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sort]");
+    if (btn) {
+      const key = btn.dataset.sort;
+      const numeric = COLUMNS.find((c) => c.key === key)?.num || key === "date";
+      act.sort = act.sort.key === key
+        ? { key, dir: act.sort.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: numeric ? "desc" : "asc" };
+      saveAct(); updateSortIndicators(); renderActivityBody();
+      return;
+    }
+    if (e.target.closest("[data-art-all]")) {
+      act.filter.art = ART_GROUPS.map(([g]) => g);
+      actTable.querySelectorAll("[data-art]").forEach((cb) => { cb.checked = true; });
+      actTable.querySelector(".art-filter summary").textContent = artSummary();
+      saveAct(); renderActivityBody();
+    }
+  });
+  actTable.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-art]")) return;
+    act.filter.art = [...actTable.querySelectorAll("[data-art]:checked")].map((cb) => cb.dataset.art);
+    actTable.querySelector(".art-filter summary").textContent = artSummary();
+    saveAct(); renderActivityBody();
+  });
+  actTable.addEventListener("input", (e) => {
+    if (!e.target.matches("[data-min]")) return;
+    const v = e.target.value.trim();
+    if (v) act.filter[e.target.dataset.min] = v; else delete act.filter[e.target.dataset.min];
+    e.target.classList.toggle("invalid", !!v && parseMin(v, e.target.dataset.min) == null);
+    saveAct(); renderActivityBody();
+  });
+  // Klicks in die Filterzeile öffnen keine Aktivität; Menü schließt bei Klick außerhalb
+  document.addEventListener("click", (e) => {
+    const d = actTable.querySelector(".art-filter[open]");
+    if (d && !d.contains(e.target)) d.open = false;
+  });
 
   const infoButton = (key) => window.TP.infoButton(key);
 
@@ -248,7 +405,7 @@
       b.setAttribute("aria-pressed", String(b.dataset.range === state.range)));
     const res = await fetch(`/api/dashboard?range=${state.range}`);
     const d = await res.json();
-    const empty = d.kpis.activities === 0 && d.recent.length === 0;
+    const empty = d.kpis.activities === 0 && !d.has_any;
     document.getElementById("empty").hidden = !empty;
     document.getElementById("content").hidden = empty;
     if (empty) return;
@@ -260,8 +417,7 @@
     renderCategories(d);
     renderYears(d);
     renderFtp(d);
-    activityTable("table-long", d.long_rides);
-    activityTable("table-recent", d.recent);
+    activityTable(d.activities);
   }
 
   document.addEventListener("tp:assignment", () => load());
