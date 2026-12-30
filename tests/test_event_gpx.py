@@ -29,7 +29,8 @@ def make_gpx(km=60.0, climb_at=20.0, climb_len=5.0, climb_gain=300.0, ele=True, 
         e = f"<ele>{100 + h:.1f}</ele>" if ele else ""
         pts.append(f'<trkpt lat="{lat:.6f}" lon="8.000000">{e}</trkpt>')
     xmlns = ' xmlns="http://www.topografix.com/GPX/1/1"' if ns else ""
-    return f'<?xml version="1.0"?><gpx{xmlns}><trk><trkseg>{"".join(pts)}</trkseg></trk></gpx>'.encode()
+    body = "".join(pts)
+    return f'<?xml version="1.0"?><gpx{xmlns}><trk><trkseg>{body}</trkseg></trk></gpx>'.encode()
 
 
 def test_analyze_distance_elevation_and_climb():
