@@ -213,7 +213,18 @@ window.TP_INFO = {
       Wochenumfang.</p>
       <p>Events lassen sich jederzeit ändern oder löschen – auch direkt im Kalender per
       Klick. Der Plan wird danach sofort neu berechnet. Mehrtägige Events (z. B. ein
-      Ultra über 9 Tage) bekommen eine Dauer in Tagen.</p>`,
+      Ultra über 9 Tage) bekommen eine Dauer in Tagen.</p>
+      <p><b>Ziel:</b> Trainingsfahrt, Ankommen, Solide, Ambitioniert oder Wettkampf. Das Ziel
+      bestimmt die Empfehlung (Leistung, Pausen, Verpflegung) und bei Nebenevents auch die
+      Vorbereitung im Plan: Trainingsfahrten ohne Entlasten davor, ambitionierte Nebenevents
+      mit zwei lockeren Tagen davor.</p>
+      <p><b>GPX-Track:</b> Übernimmt Distanz und Höhenmeter, zeigt Strecke, Höhenprofil und
+      die wichtigsten Anstiege. Die Zeitschätzung rechnet dann über das echte Profil.</p>
+      <p><b>Empfehlung:</b> Zielleistung in der Ebene und Obergrenze am Berg, geschätzte Fahr-
+      und Gesamtzeit (mit Pausen, bei mehrtägigen Events mit Schlaf), Abgleich mit Zielzeit und
+      Brevet-Zeitlimit, Verpflegung pro Stunde und die prognostizierte Fitness am Start im
+      Vergleich zu einem Richtwert. Alles Richtwerte – Wind, Wetter und Straßen sind nicht
+      berücksichtigt.</p>`,
   },
   availability: {
     title: "Verfügbare Zeit",

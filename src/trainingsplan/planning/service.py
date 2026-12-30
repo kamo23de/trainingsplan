@@ -83,6 +83,7 @@ def to_plan_event(e: Event) -> PlanEvent:
         main=e.priority == EventPriority.MAIN,
         distance_km=e.distance_km,
         elevation_m=e.elevation_m,
+        goal=e.goal,
     )
 
 

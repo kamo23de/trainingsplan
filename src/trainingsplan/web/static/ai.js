@@ -29,6 +29,12 @@
       "Wo sind Lücken oder Ungleichgewichte im Training?",
       "Wie hat sich meine Fitness entwickelt?",
     ],
+    event: [
+      "Wie bewertest du die Empfehlung für dieses Event?",
+      "Wie teile ich Kräfte, Pausen und Verpflegung auf der Strecke ein?",
+      "Was sollte ich bis zum Event noch gezielt trainieren?",
+      "Ist mein Ziel für dieses Event realistisch?",
+    ],
     fitness: [
       "Wie ordnest du mein Fitnessalter und meine VO2max ein?",
       "Wie kann ich meine VO2max gezielt verbessern?",

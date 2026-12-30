@@ -2,14 +2,22 @@
 
 from datetime import date, timedelta
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trainingsplan.config import get_settings
+from trainingsplan.planning.event_advice import GOALS
+from trainingsplan.planning.event_service import (
+    event_details,
+    remove_gpx,
+    store_gpx,
+)
 from trainingsplan.planning.fit_workout import build_fit, file_name, find_device_dir, send_to_device
+from trainingsplan.planning.gpx import GPXError
 from trainingsplan.planning.planner import INJURY_ALLOWED
 from trainingsplan.planning.service import (
     MAX_MAIN_EVENTS,
@@ -38,6 +46,8 @@ class EventIn(BaseModel):
     distance_km: float | None = Field(default=None, ge=0, le=10000)
     elevation_m: float | None = Field(default=None, ge=0, le=100000)
     notes: str | None = None
+    goal: Literal["training", "finish", "steady", "ambitious", "race"] | None = None
+    target_hours: float | None = Field(default=None, gt=0, le=400)
 
     @field_validator("title")
     @classmethod
@@ -56,6 +66,11 @@ def _event_dict(e: Event) -> dict:
         "distance_km": e.distance_km,
         "elevation_m": e.elevation_m,
         "notes": e.notes,
+        "goal": e.goal,
+        "goal_label": GOALS.get(e.goal or "", {}).get("label"),
+        "target_hours": e.target_hours,
+        "has_gpx": bool(e.gpx_stats),
+        "gpx_name": e.gpx_name,
     }
 
 
@@ -105,8 +120,59 @@ def delete_event(event_id: int, db: DbSession) -> None:
     event = db.get(Event, event_id)
     if event is None:
         raise HTTPException(status_code=404, detail="Event nicht gefunden")
+    if event.gpx_file:
+        remove_gpx(db, event)
     db.delete(event)
     db.commit()
+
+
+def _get_event(db: Session, event_id: int) -> Event:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event nicht gefunden")
+    return event
+
+
+@router.get("/events/{event_id}/details")
+def read_event_details(event_id: int, db: DbSession) -> dict:
+    """Event mit GPX-Auswertung (Profil, Anstiege, Strecke) und Empfehlung."""
+    event = _get_event(db, event_id)
+    return {"event": _event_dict(event), **event_details(db, event)}
+
+
+@router.post("/events/{event_id}/gpx")
+async def upload_gpx(event_id: int, request: Request, db: DbSession) -> dict:
+    """GPX-Datei als Rohdaten (Body). Übernimmt Distanz und Höhenmeter ins Event."""
+    event = _get_event(db, event_id)
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=422, detail="Keine Datei übergeben")
+    name = request.headers.get("x-filename") or "track.gpx"
+    try:
+        store_gpx(db, event, data, unquote(name))
+    except GPXError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"event": _event_dict(event), **event_details(db, event)}
+
+
+@router.delete("/events/{event_id}/gpx", status_code=204)
+def delete_gpx(event_id: int, db: DbSession) -> None:
+    remove_gpx(db, _get_event(db, event_id))
+
+
+@router.get("/events/{event_id}/gpx")
+def download_gpx(event_id: int, db: DbSession) -> Response:
+    event = _get_event(db, event_id)
+    if not event.gpx_file:
+        raise HTTPException(status_code=404, detail="Kein GPX-Track hinterlegt")
+    path = get_settings().data_dir / event.gpx_file
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="GPX-Datei fehlt")
+    return Response(
+        path.read_bytes(),
+        media_type="application/gpx+xml",
+        headers={"Content-Disposition": f'attachment; filename="{event.gpx_name or "track.gpx"}"'},
+    )
 
 
 # --- Verletzungen -------------------------------------------------------------------

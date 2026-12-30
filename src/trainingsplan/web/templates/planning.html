@@ -118,6 +118,28 @@
       <label>Distanz (km)<input name="distance_km" type="number" min="0" step="1"></label>
       <label>Höhenmeter<input name="elevation_m" type="number" min="0" step="10"></label>
     </div>
+    <div class="form-row">
+      <label>Ziel für das Event
+        <select name="goal">
+          <option value="training">Trainingsfahrt (als Aufbau)</option>
+          <option value="finish">Ankommen / locker</option>
+          <option value="steady">Solide durchfahren</option>
+          <option value="ambitious">Ambitioniert (Zeitziel)</option>
+          <option value="race">Wettkampf / Bestzeit</option>
+        </select>
+      </label>
+      <label>Zielzeit gesamt (h, optional)<input name="target_hours" type="number" min="0" max="400" step="0.25" placeholder="z. B. 10"></label>
+    </div>
+    <p class="muted small-note" id="goal-hint"></p>
+    <div class="gpx-field">
+      <span class="gpx-label">GPX-Track <span class="muted">(Distanz und Höhenmeter werden übernommen)</span></span>
+      <div class="gpx-row">
+        <span id="gpx-current" class="muted">kein Track hinterlegt</span>
+        <label class="btn small file-btn">Datei wählen<input type="file" id="gpx-input" accept=".gpx,application/gpx+xml" hidden></label>
+        <a class="btn small" id="gpx-download" hidden>Herunterladen</a>
+        <button type="button" class="btn small danger" id="gpx-remove" hidden>Entfernen</button>
+      </div>
+    </div>
     <label>Notiz<textarea name="notes" rows="2"></textarea></label>
     <p class="form-error" id="event-error" hidden></p>
     <div class="form-actions">
@@ -127,6 +149,7 @@
       <button type="submit" class="btn primary">Speichern</button>
     </div>
   </form>
+  <section id="event-details" class="event-details" hidden></section>
 </dialog>
 
 <dialog id="injury-dialog" aria-labelledby="injury-dialog-title">

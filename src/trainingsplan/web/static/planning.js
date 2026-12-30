@@ -73,7 +73,7 @@
         <button class="event-open" data-edit-event="${e.id}">
           <span class="badge ${e.priority === "A" ? "badge-main" : "badge-side"}">${e.priority === "A" ? "Haupt" : "Neben"}</span>
           <span class="event-title">${esc(e.title)}</span>
-          <span class="event-meta">${fmtDate(e.start_date)}${e.days > 1 ? ` – ${fmtShort(e.end_date)} (${e.days} Tage)` : ""}${e.distance_km ? ` · ${nf0.format(e.distance_km)} km` : ""}${e.elevation_m ? ` · ${nf0.format(e.elevation_m)} hm` : ""}</span>
+          <span class="event-meta">${fmtDate(e.start_date)}${e.days > 1 ? ` – ${fmtShort(e.end_date)} (${e.days} Tage)` : ""}${e.distance_km ? ` · ${nf0.format(e.distance_km)} km` : ""}${e.elevation_m ? ` · ${nf0.format(e.elevation_m)} hm` : ""}${e.goal_label ? ` · Ziel: ${esc(e.goal_label)}` : ""}${e.has_gpx ? ` · <span class="gpx-tag">GPX</span>` : ""}</span>
         </button>
       </li>`;
     const mainCount = upcoming.filter((e) => e.priority === "A").length;
@@ -86,18 +86,239 @@
 
   const eventDialog = document.getElementById("event-dialog");
   const eventForm = document.getElementById("event-form");
+  const GOAL_HINTS = {
+    training: "Als Teil des Aufbaus fahren – kein Entlasten davor, danach normal weiter.",
+    finish: "Genussvoll ankommen, Reserven behalten, Pausen nach Bedarf.",
+    steady: "Gleichmäßig und effizient, Pausen kurz halten.",
+    ambitious: "Zügig mit Zeitziel; bei Nebenevents zwei lockere Tage davor.",
+    race: "Volle Leistung im Rahmen des Durchhaltbaren, minimale Standzeiten.",
+  };
+  let pendingGpx = null; // gewählte Datei, die nach dem Speichern hochgeladen wird
+  let eventMap = null;
+  let profileChart = null;
+
+  function updateGoalHint() {
+    document.getElementById("goal-hint").textContent = GOAL_HINTS[eventForm.elements.goal.value] || "";
+  }
+  eventForm.elements.goal.addEventListener("change", updateGoalHint);
+
+  function showGpxState(event) {
+    const cur = document.getElementById("gpx-current");
+    const dl = document.getElementById("gpx-download");
+    const rm = document.getElementById("gpx-remove");
+    if (pendingGpx) {
+      cur.textContent = `${pendingGpx.name} – wird beim Speichern hochgeladen`;
+      dl.hidden = rm.hidden = true;
+    } else if (event && event.has_gpx) {
+      cur.textContent = event.gpx_name || "Track hinterlegt";
+      dl.hidden = false;
+      dl.href = `/api/events/${event.id}/gpx`;
+      rm.hidden = false;
+    } else {
+      cur.textContent = "kein Track hinterlegt";
+      dl.hidden = rm.hidden = true;
+    }
+  }
+
+  function disposeEventDetails() {
+    if (eventMap) { eventMap.remove(); eventMap = null; }
+    if (profileChart) { profileChart.dispose(); profileChart = null; }
+    const box = document.getElementById("event-details");
+    box.hidden = true;
+    box.innerHTML = "";
+    eventDialog.classList.remove("wide");
+  }
+  eventDialog.addEventListener("close", disposeEventDetails);
+
   function openEventForm(event, defaults = {}) {
     eventForm.reset();
+    disposeEventDetails();
+    pendingGpx = null;
+    document.getElementById("gpx-input").value = "";
     document.getElementById("event-error").hidden = true;
-    const e = event || { priority: "B", days: 1, ...defaults };
+    const e = event || { priority: "B", days: 1, goal: "steady", ...defaults };
     for (const [k, v] of Object.entries(e)) {
-      if (eventForm.elements[k]) eventForm.elements[k].value = v ?? "";
+      if (eventForm.elements[k] && eventForm.elements[k].type !== "file") eventForm.elements[k].value = v ?? "";
     }
+    if (!eventForm.elements.goal.value) eventForm.elements.goal.value = "steady";
+    updateGoalHint();
+    showGpxState(event);
     eventForm.elements.id.value = event ? event.id : "";
     document.getElementById("event-dialog-title").textContent = event ? "Event bearbeiten" : (e.priority === "A" ? "Neues Hauptevent" : "Neues Nebenevent");
     document.getElementById("event-delete").hidden = !event;
     eventDialog.showModal();
-    eventForm.elements.title.focus();
+    if (event) loadEventDetails(event.id);
+    else eventForm.elements.title.focus();
+  }
+
+  document.getElementById("gpx-input").addEventListener("change", (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      const box = document.getElementById("event-error");
+      box.textContent = "Die GPX-Datei ist größer als 20 MB.";
+      box.hidden = false;
+      return;
+    }
+    pendingGpx = file;
+    showGpxState(null);
+    const id = eventForm.elements.id.value;
+    if (id) uploadGpx(id);  // bestehendes Event: sofort hochladen und auswerten
+  });
+
+  async function uploadGpx(id) {
+    const file = pendingGpx;
+    if (!file) return;
+    const box = document.getElementById("event-error");
+    box.hidden = true;
+    document.getElementById("gpx-current").textContent = `${file.name} – wird ausgewertet …`;
+    const res = await fetch(`/api/events/${id}/gpx`, {
+      method: "POST",
+      headers: { "Content-Type": "application/gpx+xml", "X-Filename": encodeURIComponent(file.name) },
+      body: file,
+    });
+    const d = await res.json().catch(() => ({}));
+    pendingGpx = null;
+    if (!res.ok) {
+      box.textContent = d.detail || `Hochladen fehlgeschlagen (${res.status})`;
+      box.hidden = false;
+      showGpxState(state.events.find((x) => String(x.id) === String(id)));
+      return null;
+    }
+    // Distanz und Höhenmeter aus dem Track ins Formular übernehmen
+    eventForm.elements.distance_km.value = d.event.distance_km ?? "";
+    eventForm.elements.elevation_m.value = d.event.elevation_m ?? "";
+    showGpxState(d.event);
+    renderEventDetails(d);
+    reload();
+    return d;
+  }
+
+  document.getElementById("gpx-remove").addEventListener("click", async () => {
+    const id = eventForm.elements.id.value;
+    if (!id || !confirm("GPX-Track entfernen? Distanz und Höhenmeter bleiben stehen.")) return;
+    await api(`/api/events/${id}/gpx`, { method: "DELETE" });
+    await reload();
+    const ev = state.events.find((x) => String(x.id) === String(id));
+    showGpxState(ev);
+    loadEventDetails(id);
+  });
+
+  async function loadEventDetails(id) {
+    const box = document.getElementById("event-details");
+    box.hidden = false;
+    box.innerHTML = `<p class="muted">Empfehlung wird berechnet …</p>`;
+    try {
+      renderEventDetails(await api(`/api/events/${id}/details`));
+    } catch (err) {
+      box.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+    }
+  }
+
+  const fmtHours = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
+
+  function renderEventDetails(d) {
+    const box = document.getElementById("event-details");
+    if (eventMap) { eventMap.remove(); eventMap = null; }
+    if (profileChart) { profileChart.dispose(); profileChart = null; }
+    const a = d.advice;
+    const g = d.gpx;
+    const ev = d.event;
+    eventDialog.classList.add("wide");
+    const statusPill = (st, text) => `<span class="pill pill-${st}">${esc(text)}</span>`;
+    const route = a.route ? `${nf0.format(a.route.distance_km)} km${a.route.elevation_m ? ` · ${nf0.format(a.route.elevation_m)} hm` : ""} · ${nf1.format(a.route.m_per_km)} hm/km (${esc(a.route.terrain)})` : "";
+    const climbs = (a.climbs || []).length ? `
+      <h4>Wichtigste Anstiege</h4>
+      <div class="table-wrap"><table class="climbs">
+        <thead><tr><th>ab km</th><th class="num">Länge</th><th class="num">Höhenmeter</th><th class="num">Ø</th><th class="num">max.</th></tr></thead>
+        <tbody>${a.climbs.map((c) => `<tr><td>${nf1.format(c.start_km)}</td><td class="num">${nf1.format(c.length_km)} km</td><td class="num">${nf0.format(c.gain_m)} m</td>
+          <td class="num">${nf1.format(c.avg_grade)} %</td><td class="num">${nf1.format(c.max_grade)} %</td></tr>`).join("")}</tbody>
+      </table></div>` : "";
+    const facts = [];
+    if (a.pacing) facts.push(["Leistung", esc(a.pacing.text)]);
+    if (a.time) facts.push(["Zeit", `Fahrzeit <strong>${esc(a.time.ride)}</strong>, gesamt <strong>${esc(a.time.total)}</strong>
+      (Ø ${nf1.format(a.time.avg_kmh_moving)} km/h in Bewegung, ${nf1.format(a.time.avg_kmh_total)} km/h gesamt)
+      <div class="muted small-note">${esc(a.time.assumptions)}</div>`]);
+    if (a.target) facts.push(["Zielzeit", `${statusPill(a.target.ok ? "good" : "warn", a.target.ok ? "machbar" : "knapp")} ${esc(a.target.text)}`]);
+    if (a.limit) facts.push(["Zeitlimit", `${statusPill(a.limit.ok ? "good" : "bad", a.limit.ok ? "im Limit" : "zu knapp")} ${esc(a.limit.text)}`]);
+    if (a.load) facts.push(["Belastung", `etwa ${nf0.format(a.load.tss)} TSS, ${nf0.format(a.load.work_kj)} kJ`]);
+    if (a.fuel) facts.push(["Verpflegung", `${esc(a.fuel.text)} <span class="muted">Energiebedarf etwa ${nf0.format(a.fuel.kcal)} kcal.</span>`]);
+    if (a.fitness) facts.push(["Form", `${a.fitness.status ? statusPill(a.fitness.status, a.fitness.status === "good" ? "passt" : a.fitness.status === "warn" ? "knapp" : "zu niedrig") : ""} ${esc(a.fitness.text)}`]);
+    box.innerHTML = `
+      <div class="event-advice-head">
+        <h3>Empfehlung: ${esc(a.goal.label)}</h3>
+        ${TP.aiButton ? TP.aiButton("event", { ref: ev.id, title: "Frag KI · Event", subtitle: ev.title, label: "Frag KI zu diesem Event" }) : ""}
+      </div>
+      <p class="muted">${esc(a.goal.text)}${route ? ` · ${route} (${esc(a.route.source)})` : ""}</p>
+      ${a.missing && a.missing.length ? `<p class="warn-inline">Für eine vollständige Empfehlung fehlt: ${a.missing.map(esc).join(", ")}</p>` : ""}
+      ${g ? `<div class="event-track">
+          <div id="event-map" class="event-map"></div>
+          ${g.has_elevation ? `<div id="event-profile" class="event-profile"></div>` : `<p class="muted">Der Track enthält keine Höhenangaben.</p>`}
+        </div>` : `<p class="muted small-note">Mit einem GPX-Track berücksichtigt die Empfehlung das echte Höhenprofil und die Anstiege.</p>`}
+      <dl class="facts advice-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+      ${climbs}
+      ${(a.notes || []).length ? `<ul class="advice-notes">${a.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      ${(a.preparation || []).length ? `<h4>Vorbereitung${a.weeks_left > 0 ? ` (noch ${a.weeks_left} Wochen)` : ""}</h4>
+        <ul class="advice-notes">${a.preparation.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      <p class="muted small-note">Richtwerte aus Ziel, Strecke, FTP${a.inputs.ftp_w ? ` (${a.inputs.ftp_w} W)` : ""}, Gewicht${a.inputs.weight_kg ? ` (${nf1.format(a.inputs.weight_kg)} kg)` : ""} und der Fitness-Prognose – Wind, Wetter und Straßenzustand sind nicht berücksichtigt.</p>`;
+    if (g) drawEventTrack(g, a.climbs || []);
+  }
+
+  function drawEventTrack(g, climbs) {
+    const mapEl = document.getElementById("event-map");
+    if (mapEl && window.L && g.route && g.route.length > 1) {
+      eventMap = L.map(mapEl, { scrollWheelZoom: false });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
+      }).addTo(eventMap);
+      eventMap.attributionControl.setPrefix(false);
+      L.polyline(g.route, { color: "#fff", weight: 7, opacity: 0.9, interactive: false }).addTo(eventMap);
+      const line = L.polyline(g.route, { color: css("--series-1"), weight: 4 }).addTo(eventMap);
+      const dot = (p, color, label) => L.circleMarker(p, { radius: 7, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(label).addTo(eventMap);
+      dot(g.route[0], css("--series-3"), "Start");
+      if (!g.loop) dot(g.route[g.route.length - 1], css("--series-8"), "Ziel");
+      eventMap.on("click", () => eventMap.scrollWheelZoom.enable());
+      eventMap.on("mouseout", () => eventMap.scrollWheelZoom.disable());
+      const fit = () => { if (eventMap) { eventMap.invalidateSize(); eventMap.fitBounds(line.getBounds(), { padding: [14, 14] }); } };
+      fit();
+      setTimeout(fit, 80);
+    }
+    const profEl = document.getElementById("event-profile");
+    if (profEl && g.profile) {
+      profileChart = echarts.init(profEl, null, { renderer: "svg" });
+      const muted = css("--text-muted");
+      const grid = css("--grid");
+      const color = css("--series-1");
+      profileChart.setOption({
+        animation: false,
+        grid: { left: 8, right: 12, top: 12, bottom: 4, containLabel: true },
+        tooltip: {
+          trigger: "axis", backgroundColor: css("--surface-1"), borderColor: css("--border"),
+          textStyle: { color: css("--text-primary"), fontSize: 12 },
+          formatter: (ps) => `km ${nf1.format(ps[0].value[0])}: ${nf0.format(ps[0].value[1])} m`,
+        },
+        xAxis: { type: "value", min: 0, max: g.distance_km, axisLabel: { color: css("--text-secondary"), formatter: "{value} km" },
+          axisLine: { lineStyle: { color: grid } }, splitLine: { show: false } },
+        yAxis: { type: "value", scale: true, axisLabel: { color: css("--text-secondary"), formatter: "{value} m" }, splitLine: { lineStyle: { color: grid } } },
+        series: [{
+          type: "line", data: g.profile, showSymbol: false, lineStyle: { width: 1.5, color },
+          areaStyle: { color, opacity: 0.15 },
+          markArea: {
+            silent: true,
+            itemStyle: { color: css("--series-2"), opacity: 0.18 },
+            data: climbs.map((c) => [{ xAxis: c.start_km }, { xAxis: c.start_km + c.length_km }]),
+          },
+        }],
+      });
+      // Klick ins Profil zentriert die Karte auf diese Stelle
+      profileChart.getZr().on("click", (e) => {
+        if (!eventMap) return;
+        const [km] = profileChart.convertFromPixel({ seriesIndex: 0 }, [e.offsetX, e.offsetY]);
+        const idx = Math.min(g.route.length - 1, Math.max(0, Math.round(km / g.distance_km * (g.route.length - 1))));
+        eventMap.setView(g.route[idx], Math.max(eventMap.getZoom(), 12));
+      });
+    }
   }
 
   eventForm.addEventListener("submit", async (ev) => {
@@ -108,12 +329,21 @@
       title: f.title.value, start_date: f.start_date.value, days: Number(f.days.value) || 1,
       priority: f.priority.value, distance_km: num(f.distance_km.value),
       elevation_m: num(f.elevation_m.value), notes: f.notes.value || null,
+      goal: f.goal.value || null, target_hours: num(f.target_hours.value),
     };
     try {
-      if (f.id.value) await api(`/api/events/${f.id.value}`, { method: "PUT", body: JSON.stringify(body) });
-      else await api("/api/events", { method: "POST", body: JSON.stringify(body) });
-      eventDialog.close();
-      await reload();
+      let saved;
+      if (f.id.value) saved = await api(`/api/events/${f.id.value}`, { method: "PUT", body: JSON.stringify(body) });
+      else saved = await api("/api/events", { method: "POST", body: JSON.stringify(body) });
+      f.id.value = saved.id;
+      document.getElementById("event-delete").hidden = false;
+      document.getElementById("event-dialog-title").textContent = "Event bearbeiten";
+      if (pendingGpx) await uploadGpx(saved.id);
+      else {
+        await reload();
+        showGpxState(state.events.find((x) => x.id === saved.id));
+        loadEventDetails(saved.id);  // Dialog bleibt offen und zeigt die Empfehlung
+      }
     } catch (err) {
       const box = document.getElementById("event-error");
       box.textContent = err.message;

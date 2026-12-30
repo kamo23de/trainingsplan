@@ -42,7 +42,7 @@ from trainingsplan.storage.models import (
     PlanOverride,
 )
 
-SCOPES = ("planning", "workout", "activity", "history", "fitness")
+SCOPES = ("planning", "workout", "activity", "history", "fitness", "event")
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 PLAN_DAYS = 28  # Einheiten so weit im Voraus
 PLAN_WEEKS = 12
@@ -214,6 +214,37 @@ def workout_context(db: Session, ref: int) -> dict:
     return out
 
 
+def event_context(db: Session, ref: int) -> dict:
+    from trainingsplan.planning.event_service import event_details
+
+    e = db.get(Event, ref)
+    out = planning_context(db)
+    if e is None:
+        return out
+    details = event_details(db, e)
+    gpx = details["gpx"] or {}
+    profile = gpx.get("profile") or []
+    step = max(1, len(profile) // 80)
+    out["gewaehltes_event"] = {
+        "titel": e.title,
+        "start": e.start_date.isoformat(),
+        "tage": e.days,
+        "art": "Hauptevent" if e.priority == "A" else "Nebenevent",
+        "ziel": details["goal"]["label"],
+        "zielzeit_h": e.target_hours,
+        "notiz": e.notes,
+        "strecke": {
+            k: gpx.get(k)
+            for k in ("distance_km", "elevation_m", "m_per_km", "max_grade", "loop", "climbs")
+            if gpx.get(k) is not None
+        }
+        or {"km": e.distance_km, "hm": e.elevation_m},
+        "hoehenprofil_km_m": profile[::step],
+        "empfehlung_der_app": details["advice"],
+    }
+    return out
+
+
 def activity_context(db: Session, ref: int) -> dict:
     from trainingsplan.analytics.activity_detail import activity_detail
 
@@ -269,7 +300,7 @@ def fitness_context(db: Session) -> dict:
 
 
 def build_context(db: Session, scope: str, ref: int | None = None) -> dict:
-    if scope in ("workout", "activity") and not ref:
+    if scope in ("workout", "activity", "event") and not ref:
         raise ValueError("Für diese Frage fehlt die Angabe, um welche Einheit es geht.")
     if scope == "planning":
         return planning_context(db)
@@ -277,6 +308,8 @@ def build_context(db: Session, scope: str, ref: int | None = None) -> dict:
         return workout_context(db, ref)
     if scope == "activity" and ref:
         return activity_context(db, ref)
+    if scope == "event" and ref:
+        return event_context(db, ref)
     if scope == "history":
         return history_context(db)
     if scope == "fitness":
