@@ -51,6 +51,35 @@
     </a>
   </div>
 </section>
+
+<section class="impressum" aria-labelledby="impressum-titel">
+  <div class="impressum-text">
+    <p class="vorspann">Impressum</p>
+    <h2 id="impressum-titel">Prof. Dr. Karsten Morisse</h2>
+    <p class="haus">Hochschule Osnabrück</p>
+    <p>Trainingsplan ist eine private Anwendung zur individuellen Trainingsplanung: Rückblick auf
+      die Garmin-Historie, Planung auf Haupt- und Nebenevents hin, Fitnessalter und KI-gestützte
+      Abstimmung des Plans. Sie läuft lokal und ist für den Einsatz im familiären Umfeld gedacht.</p>
+    <p class="links">
+      <a href="https://www.hs-osnabrueck.de/prof-dr-karsten-morisse/" rel="noopener" target="_blank">Seite an der Hochschule Osnabrück <span aria-hidden="true">↗</span></a>
+      <a href="https://github.com/kamo23de/trainingsplan" rel="noopener" target="_blank">Quellcode auf GitHub <span aria-hidden="true">↗</span></a>
+    </p>
+  </div>
+  <div class="impressum-foto">
+    <img src="{{ static_url('img/portrait-morisse.jpg') }}" alt="Porträt von Prof. Dr. Karsten Morisse" width="192" height="192" loading="lazy">
+  </div>
+</section>
+
+<section class="entstehung" aria-labelledby="entstehung-titel">
+  <h2 id="entstehung-titel">Wie diese Anwendung entstanden ist</h2>
+  <p>Diese Anwendung ist im November und Dezember 2026 im co-kreativen Zusammenwirken meiner
+    Erfahrung aus dem Langstrecken-Radsport und der Trainingsplanung mit dem Sprachmodell
+    Claude Opus 5.5 von Anthropic entstanden.</p>
+  <p>Trainingsempfehlungen sind Richtwerte und ersetzen keine ärztliche oder trainerische Beratung.
+    Hinweise und Fehler bitte als Issue auf GitHub melden.</p>
+  <div class="fuss"><span>Karsten Morisse</span>
+    <a href="https://github.com/kamo23de/trainingsplan/issues" rel="noopener" target="_blank">Rückmeldung geben <span aria-hidden="true">↗</span></a></div>
+</section>
 {% endblock %}
 {% block scripts %}
 <script>
