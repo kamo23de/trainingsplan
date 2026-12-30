@@ -13,6 +13,7 @@ from trainingsplan.analytics.thresholds import manual_thresholds
 from trainingsplan.planning.planner import (
     DEFAULT_OPTIONS,
     Plan,
+    PlanAdjustment,
     PlanEvent,
     PlanInjury,
     build_plan,
@@ -26,6 +27,7 @@ from trainingsplan.storage.models import (
     Injury,
     PlanCompliance,
     PlannedWorkout,
+    PlanOverride,
     TrainingOption,
 )
 
@@ -154,6 +156,10 @@ def compute_plan(db: Session, today: date | None = None) -> tuple[Plan, dict]:
         options=get_options(db),
         lthr=lthr,
         injuries=plan_injuries(db, series),
+        adjustments={
+            o.day: PlanAdjustment(o.day, o.kind, o.hours, o.title, o.reason)
+            for o in db.scalars(select(PlanOverride).where(PlanOverride.day >= plan_start))
+        },
     )
     save_snapshot(db, plan, plan_start, ftp, lthr)
     context = {
@@ -194,6 +200,7 @@ def save_snapshot(
                 ftp_w=ftp,
                 lthr_bpm=lthr,
                 event_id=w.event_id,
+                adjust_note=w.adjusted,
             )
         )
     db.commit()
@@ -209,6 +216,7 @@ def planned_dict(p: PlannedWorkout) -> dict:
         "tss": p.tss,
         "description": p.description,
         "program": p.program,
+        "adjusted": p.adjust_note,
     }
 
 

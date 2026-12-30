@@ -135,7 +135,10 @@
           <h3>${esc(s.name) || "Aktivität"}</h3>
           <div class="sub">${dateTime(s.start_time)} · ${esc(category)}${ref ? " · " + ref : ""}</div>
         </div>
-        <button class="act-close" aria-label="Schließen">×</button>
+        <div class="act-head-actions">
+          ${TP.aiButton ? TP.aiButton("activity", { ref: d.id, title: "Frag KI · Aktivität", subtitle: `${s.name || "Aktivität"} · ${dateTime(s.start_time)}` }) : ""}
+          <button class="act-close" aria-label="Schließen">×</button>
+        </div>
       </div>
       <section class="tiles act-tiles">${tiles.join("")}</section>
       ${complianceHtml(d.compliance)}`;

@@ -3,6 +3,20 @@
 {% block content %}
 <section class="tiles" id="plan-status"></section>
 
+<section class="ai-bar">
+  <div class="ai-bar-text">
+    <strong><span class="ai-spark" aria-hidden="true">✦</span> KI-gestützte Planung</strong>
+    <span class="muted">Plan besprechen und Änderungen vorschlagen lassen – du übernimmst jede einzeln.</span>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" data-ask-ai="planning" data-title="Frag KI · Planung"
+      data-question="Bewerte kurz meinen aktuellen Plan bis zum nächsten Hauptevent: Was passt, was würdest du ändern?">Plan prüfen</button>
+    <button type="button" class="btn" data-ask-ai="planning" data-title="Frag KI · Planung"
+      data-question="Schlag mir sinnvolle Anpassungen für die nächsten 14 Tage vor – passend zu meiner aktuellen Form, meinen letzten Einheiten und der verfügbaren Zeit.">Nächste 14 Tage anpassen</button>
+    <button type="button" class="btn primary ai-btn" data-ask-ai="planning" data-title="Frag KI · Planung"><span class="ai-spark" aria-hidden="true">✦</span> Frag KI</button>
+  </div>
+</section>
+
 <div id="plan-message" class="empty" hidden></div>
 <section class="warn-box" id="plan-warnings" hidden></section>
 <section class="assign-banner" id="assign-banner" hidden></section>

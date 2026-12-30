@@ -212,6 +212,30 @@ abgelegten FIT-Dateien nachlesen (neue Importe bekommen beides automatisch):
 uv run trainingsplan fitness-backfill
 ```
 
+## KI-Assistent
+
+Unter **Einstellungen** (`/einstellungen`) einmalig Anbieter, Adresse, Modell und API-Schlüssel
+hinterlegen:
+
+| Anbieter | Adresse | Modell (Beispiel) |
+|---|---|---|
+| Anthropic | `https://api.anthropic.com` | `claude-sonnet-5-5` |
+| OpenAI-kompatibel | `https://api.openai.com/v1`, Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1` | wie beim Anbieter |
+
+Der Schlüssel liegt im macOS-Schlüsselbund (Server: `TP_AI_API_KEY`); Anbieter, Adresse und
+Modell in der Datenbank.
+
+„Frag KI“ gibt es in der Planung (Plan prüfen, nächste 14 Tage anpassen, freie Frage), in jeder
+geplanten Einheit, in der Aktivitätsansicht, im Rückblick und auf der Fitnessalter-Seite. Die App
+schickt dabei den passenden Kontext mit (im Dialog unter „Was wird gesendet?“ einsehbar);
+Messreihen und GPS-Spuren nie.
+
+**KI-gestützte Planung:** Die KI kann konkrete Änderungen einzelner Tage vorschlagen. Jeder
+Vorschlag wird geprüft (Datum, Art, Dauer, Events, Verletzungspausen) und erst nach Klick auf
+„Übernehmen“ in den Plan geschrieben (`plan_override`). Der Planer setzt den Tag fest und
+verteilt die übrige Wochenbelastung neu. Angepasste Einheiten sind im Kalender mit ✦ markiert
+und lassen sich in der Einheit zurücknehmen.
+
 ## Hintergrunddienste (macOS)
 
 Damit die App immer läuft und neue Aktivitäten von selbst kommen:

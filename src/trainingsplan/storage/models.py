@@ -184,7 +184,33 @@ class PlannedWorkout(Base):
     ftp_w: Mapped[int | None] = mapped_column(Integer)
     lthr_bpm: Mapped[int | None] = mapped_column(Integer)
     event_id: Mapped[int | None] = mapped_column(Integer)
+    adjust_note: Mapped[str | None] = mapped_column(Text)  # Grund einer übernommenen Anpassung
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class PlanOverride(Base):
+    """Übernommene Änderung eines Plantags (z. B. KI-Vorschlag). Der Planer setzt die
+    Einheit fest und verteilt die übrige Wochenbelastung um sie herum."""
+
+    __tablename__ = "plan_override"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    hours: Mapped[float] = mapped_column(Float, default=0)
+    title: Mapped[str | None] = mapped_column(String(255))
+    reason: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16), default="ki")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AppSetting(Base):
+    """Einfache Einstellungen als Schlüssel/Wert (ohne Geheimnisse)."""
+
+    __tablename__ = "app_setting"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str | None] = mapped_column(Text)
 
 
 class PlanCompliance(Base):

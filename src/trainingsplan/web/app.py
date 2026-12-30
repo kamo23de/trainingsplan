@@ -20,6 +20,7 @@ from trainingsplan.analytics.dashboard import RANGES, build_dashboard
 from trainingsplan.config import get_settings
 from trainingsplan.storage.db import init_db, session_scope
 from trainingsplan.storage.models import Activity, PlanCompliance, PlannedWorkout
+from trainingsplan.web.ai_api import router as ai_router
 from trainingsplan.web.fitness_api import router as fitness_router
 from trainingsplan.web.planning_api import router as planning_router
 from trainingsplan.web.sync_api import router as sync_router
@@ -52,6 +53,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(planning_router)
 app.include_router(fitness_router)
 app.include_router(sync_router)
+app.include_router(ai_router)
 
 RangeKey = Annotated[str, Query(pattern="^(" + "|".join([*RANGES, "all"]) + ")$")]
 
@@ -157,3 +159,8 @@ def planning_page(request: Request) -> HTMLResponse:
 @app.get("/fitness", response_class=HTMLResponse)
 def fitness_page(request: Request) -> HTMLResponse:
     return _page(request, "fitness.html", "fitness")
+
+
+@app.get("/einstellungen", response_class=HTMLResponse)
+def settings_page(request: Request) -> HTMLResponse:
+    return _page(request, "settings.html", "settings")

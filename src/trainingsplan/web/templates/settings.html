@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen · Trainingsplan{% endblock %}
+{% block content %}
+<section class="grid">
+  <article class="card wide settings-card">
+    <h2><span class="ai-spark" aria-hidden="true">✦</span> KI-Assistent <button class="info-btn" data-info="ai_settings" aria-label="Erklärung">i</button></h2>
+    <p class="sub">Einmal einrichten – danach gibt es an mehreren Stellen den Knopf „Frag KI“,
+      in der Planung mit übernehmbaren Änderungsvorschlägen.</p>
+    <div class="ai-state" id="ai-state"></div>
+    <form id="ai-settings" class="stack-form" autocomplete="off">
+      <div class="form-row">
+        <label>Anbieter
+          <select name="provider" id="ai-provider"></select>
+        </label>
+        <label class="span-2">Adresse (URL)
+          <input name="url" type="url" required placeholder="https://api.anthropic.com">
+        </label>
+      </div>
+      <div class="form-row">
+        <label>Modell
+          <input name="model" required placeholder="z. B. claude-sonnet-5-5">
+        </label>
+        <label class="span-2">API-Schlüssel
+          <input name="api_key" type="password" autocomplete="new-password" placeholder="leer lassen = unverändert">
+        </label>
+      </div>
+      <p class="muted small-note" id="ai-key-note"></p>
+      <p class="form-error" id="ai-error" hidden></p>
+      <div class="form-actions">
+        <button type="submit" class="btn primary">Speichern</button>
+        <button type="button" class="btn" id="ai-test">Verbindung testen</button>
+        <button type="button" class="btn danger" id="ai-delete-key" hidden>Schlüssel löschen</button>
+        <span class="muted" id="ai-msg"></span>
+      </div>
+    </form>
+    <div class="privacy-note">
+      <h3>Was die KI zu sehen bekommt</h3>
+      <p>Mit jeder Frage schickt die App den Kontext der Stelle an den eingestellten Anbieter:
+        in der Planung Fitnesswerte, Events, Verletzungspausen, Verfügbarkeit, den Plan der nächsten
+        Wochen und die letzten Aktivitäten; auf der Fitnessalter-Seite auch Gesundheitswerte wie
+        Gewicht, Ruhepuls und Blutdruck. Messreihen und GPS-Spuren werden nie gesendet. Im Dialog
+        zeigt „Was wird gesendet?“ den genauen Inhalt.</p>
+      <p>Der API-Schlüssel liegt im Schlüsselbund des Macs (alternativ in
+        <code>TP_AI_API_KEY</code>) und verlässt die App nur in Richtung des Anbieters.</p>
+    </div>
+  </article>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("ai-settings");
+  const f = form.elements;
+  const msg = document.getElementById("ai-msg");
+  const err = document.getElementById("ai-error");
+  let providers = {};
+
+  function show(d) {
+    providers = d.providers;
+    const sel = document.getElementById("ai-provider");
+    sel.innerHTML = Object.entries(providers).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join("");
+    f.provider.value = d.provider;
+    f.url.value = d.url;
+    f.model.value = d.model;
+    f.api_key.value = "";
+    document.getElementById("ai-key-note").textContent = d.key_set
+      ? `Schlüssel hinterlegt${d.key_hint ? ` (${d.key_hint})` : ""}. Zum Ändern neuen Schlüssel eintragen.`
+      : "Noch kein Schlüssel hinterlegt. Für lokale Modelle (Ollama, LM Studio) meist nicht nötig.";
+    document.getElementById("ai-delete-key").hidden = !d.key_set;
+    document.getElementById("ai-state").innerHTML = d.ready
+      ? `<span class="pill pill-good">eingerichtet</span> <span class="muted">${d.model}</span>`
+      : `<span class="pill pill-warn">noch nicht eingerichtet</span>`;
+  }
+
+  async function load() { show(await (await fetch("/api/ai/settings")).json()); }
+
+  async function save(extra = {}) {
+    err.hidden = true;
+    msg.textContent = "";
+    const body = { provider: f.provider.value, url: f.url.value.trim(), model: f.model.value.trim(), api_key: f.api_key.value || null, ...extra };
+    const r = await fetch("/api/ai/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      err.textContent = Array.isArray(d.detail) ? d.detail.map((x) => x.msg).join(" ") : d.detail || "Speichern fehlgeschlagen.";
+      err.hidden = false;
+      return false;
+    }
+    show(d);
+    msg.textContent = "gespeichert";
+    return true;
+  }
+
+  f.provider.addEventListener("change", () => {
+    const p = providers[f.provider.value];
+    // Vorgaben übernehmen, wenn noch die des anderen Anbieters drinstehen
+    const defaults = Object.values(providers).map((x) => x.url);
+    if (!f.url.value || defaults.includes(f.url.value)) f.url.value = p.url;
+    const models = Object.values(providers).map((x) => x.model);
+    if (!f.model.value || models.includes(f.model.value)) f.model.value = p.model;
+  });
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
+  document.getElementById("ai-delete-key").addEventListener("click", () => {
+    if (confirm("API-Schlüssel aus dem Schlüsselbund löschen?")) save({ api_key: null, delete_key: true });
+  });
+  document.getElementById("ai-test").addEventListener("click", async () => {
+    if (!(await save())) return;
+    msg.textContent = "teste …";
+    const r = await fetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) msg.textContent = `✓ ${d.model}: „${d.reply}“`;
+    else { msg.textContent = ""; err.textContent = d.detail || "Test fehlgeschlagen."; err.hidden = false; }
+  });
+  load();
+})();
+</script>
+{% endblock %}

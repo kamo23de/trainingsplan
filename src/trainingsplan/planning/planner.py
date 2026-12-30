@@ -169,6 +169,18 @@ class Workout:
     program: str | None = None  # Übungsprogramm bei Rumpf-Einheiten (core-a/b/c, mobility)
     variant: int = 0  # Ausprägung der Einheit (für Beschreibung und Garmin-Export)
     level: int = 0  # beim Laufen: Zahl der bisher geplanten Läufe
+    adjusted: str | None = None  # Grund einer übernommenen Anpassung (z. B. KI-Vorschlag)
+
+
+@dataclass
+class PlanAdjustment:
+    """Fest übernommene Einheit für einen Tag."""
+
+    day: date
+    kind: str
+    hours: float
+    title: str | None = None
+    reason: str | None = None
 
 
 @dataclass
@@ -585,10 +597,13 @@ def build_plan(
     options: dict[str, bool] | None = None,
     lthr: int | None = None,
     injuries: list[PlanInjury] | None = None,
+    adjustments: dict[date, PlanAdjustment] | None = None,
 ) -> Plan:
     """Erstellt den Plan ab ``today`` bis zwei Wochen nach dem letzten Hauptevent.
     ``options`` schaltet Ergänzungstraining (row, run, core) ein oder aus,
-    ``injuries`` sind Verletzungspausen mit anschließendem Wiedereinstieg."""
+    ``injuries`` sind Verletzungspausen mit anschließendem Wiedereinstieg,
+    ``adjustments`` übernommene Änderungen einzelner Tage (Events und Pausen gehen vor)."""
+    adjustments = adjustments or {}
     injuries = sorted([i for i in injuries or [] if i.return_end >= today], key=lambda i: i.start)
     events = sorted([e for e in events if e.end >= today], key=lambda e: e.start)
     main = [e for e in events if e.main][:3]
@@ -745,6 +760,17 @@ def build_plan(
                     fixed[after] = _make(
                         after, "rest" if i == 1 else "recovery", 0 if i == 1 else 0.75, ftp
                     )
+
+        # Übernommene Anpassungen (z. B. KI-Vorschläge) setzen den Tag fest
+        for d in days:
+            adj = adjustments.get(d)
+            if adj is None or d < today or (d in fixed and fixed[d].kind == "event"):
+                continue
+            w = _make(d, adj.kind, adj.hours, ftp, variant=len(plan.weeks) % 3, lthr=lthr)
+            if adj.title and w.kind != "rest":
+                w.title = adj.title
+            w.adjusted = adj.reason or "Angepasst"
+            fixed[d] = w
 
         # Pausentage überschreiben alles; betroffene Events melden
         for d, k in injured.items():

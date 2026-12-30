@@ -15,6 +15,7 @@
       <a href="/rueckblick" {% if active == "history" %}aria-current="page"{% endif %}>Rückblick</a>
       <a href="/planung" {% if active == "plan" %}aria-current="page"{% endif %}>Planung</a>
       <a href="/fitness" {% if active == "fitness" %}aria-current="page"{% endif %}>Fitnessalter</a>
+      <a href="/einstellungen" {% if active == "settings" %}aria-current="page"{% endif %}>Einstellungen</a>
     </nav>
     <span class="muted version">v{{ version }}</span>
   </header>
@@ -35,6 +36,7 @@
   <script src="{{ static_url('info.js') }}"></script>
   <script src="{{ static_url('common.js') }}"></script>
   <script src="{{ static_url('activity.js') }}"></script>
+  <script src="{{ static_url('ai.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -479,4 +479,19 @@ window.TP_INFO = {
       <p>Ältere Lücken füllst du einmalig im Terminal: <code>garmin-health-sync</code>,
       <code>garmin-distances</code> oder <code>sync --since JJJJ-MM-TT</code>.</p>`,
   },
+  ai_settings: {
+    title: "KI-Assistent einrichten",
+    body: `<table class="info-table">
+        <tr><td>Anthropic</td><td>Adresse <code>https://api.anthropic.com</code>, Modell z. B. <code>claude-sonnet-5-5</code>,
+          API-Schlüssel aus der Anthropic Console.</td></tr>
+        <tr><td>OpenAI-kompatibel</td><td>Adresse bis einschließlich <code>/v1</code>, z. B. <code>https://api.openai.com/v1</code>,
+          bei Ollama <code>http://localhost:11434/v1</code>, bei LM Studio <code>http://localhost:1234/v1</code>.
+          Modellname wie beim Anbieter angegeben.</td></tr>
+      </table>
+      <p>„Verbindung testen“ schickt eine kurze Testfrage. Die Nutzung über die API wird vom
+      Anbieter nach Verbrauch abgerechnet; eine Frage mit Planungskontext ist einige tausend
+      Token groß.</p>
+      <p>Vorschläge der KI ändern den Plan erst, wenn du sie übernimmst. Übernommene Tage sind
+      im Kalender mit ✦ markiert und lassen sich in der Einheit zurücknehmen.</p>`,
+  },
 };
