@@ -89,8 +89,10 @@
       </form>
       <div class="ai-foot">
         <button type="button" class="linkish" id="ai-context-toggle">Was wird gesendet?</button>
+        <button type="button" class="linkish" id="ai-copy" title="Anweisung, Kontext und Gespräch für einen anderen KI-Client kopieren">Kontext kopieren</button>
         <button type="button" class="linkish" id="ai-reset">Neues Gespräch</button>
         <a class="linkish" href="/einstellungen">Einstellungen</a>
+        <span class="ai-copy-msg muted" id="ai-copy-msg" aria-live="polite"></span>
       </div>
       <pre class="ai-context" id="ai-context" hidden></pre>`;
     document.body.appendChild(dialog);
@@ -107,6 +109,7 @@
     });
     dialog.querySelector("#ai-reset").addEventListener("click", () => { state.messages = []; renderLog(); });
     dialog.querySelector("#ai-context-toggle").addEventListener("click", toggleContext);
+    dialog.querySelector("#ai-copy").addEventListener("click", copyContext);
     dialog.querySelector("#ai-log").addEventListener("click", onProposalClick);
     return dialog;
   }
@@ -117,12 +120,71 @@
     pre.hidden = false;
     pre.textContent = "Lade …";
     try {
-      const q = new URLSearchParams({ scope: state.scope, ...(state.ref ? { ref: state.ref } : {}) });
-      const r = await fetch(`/api/ai/context?${q}`);
-      const d = await r.json();
+      const d = await fetchContext();
       pre.textContent = "Mit der ersten Frage wird dieser Kontext an den eingestellten KI-Anbieter geschickt:\n\n"
         + JSON.stringify(d.context, null, 2);
     } catch (err) { pre.textContent = `Fehler: ${err.message}`; }
+  }
+
+  async function fetchContext() {
+    const q = new URLSearchParams({ scope: state.scope, ...(state.ref ? { ref: state.ref } : {}) });
+    const r = await fetch(`/api/ai/context?${q}`);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || `Fehler ${r.status}`);
+    return d;
+  }
+
+  function promptText(d) {
+    // Fertiger Text für einen anderen KI-Client: Anweisung, Kontext, bisheriges Gespräch
+    const parts = [
+      "# Anweisung",
+      d.instructions,
+      "",
+      "# Kontext aus meiner Trainingsplan-App",
+      "```json",
+      JSON.stringify(d.context, null, 2),
+      "```",
+    ];
+    const talk = state.messages;
+    if (talk.length) {
+      parts.push("", "# Bisheriges Gespräch");
+      for (const m of talk) parts.push("", m.role === "user" ? "**Ich:**" : "**KI:**", m.content);
+    }
+    const draft = dialog.querySelector("#ai-input").value.trim();
+    parts.push("", "# Meine Frage", draft || "(hier deine Frage eintragen)");
+    return parts.join("\n");
+  }
+
+  async function writeClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    // Rückfall für http ohne sicheren Kontext (z. B. Zugriff über die IP-Adresse)
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    dialog.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    if (!ok) throw new Error("Kopieren vom Browser nicht erlaubt");
+  }
+
+  async function copyContext() {
+    const msg = dialog.querySelector("#ai-copy-msg");
+    msg.textContent = "kopiere …";
+    try {
+      const text = promptText(await fetchContext());
+      await writeClipboard(text);
+      msg.textContent = `✓ kopiert (${Math.round(text.length / 1000)} kB) – im anderen KI-Client einfügen`;
+    } catch (err) {
+      msg.textContent = `Kopieren fehlgeschlagen: ${err.message}`;
+    }
+    clearTimeout(copyContext.t);
+    copyContext.t = setTimeout(() => { msg.textContent = ""; }, 6000);
   }
 
   function proposalCard(p, i, msgIndex) {

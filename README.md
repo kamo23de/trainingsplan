@@ -228,7 +228,9 @@ Modell in der Datenbank.
 „Frag KI“ gibt es in der Planung (Plan prüfen, nächste 14 Tage anpassen, freie Frage), in jeder
 geplanten Einheit, in der Aktivitätsansicht, im Rückblick und auf der Fitnessalter-Seite. Die App
 schickt dabei den passenden Kontext mit (im Dialog unter „Was wird gesendet?“ einsehbar);
-Messreihen und GPS-Spuren nie.
+Messreihen und GPS-Spuren nie. Mit **„Kontext kopieren“** landen Anweisung, Kontext, bisheriges Gespräch
+und die eingetippte Frage als fertiger Text in der Zwischenablage – zum Einfügen in einen
+anderen KI-Client (funktioniert auch ohne eingerichteten Anbieter).
 
 **KI-gestützte Planung:** Die KI kann konkrete Änderungen einzelner Tage vorschlagen. Jeder
 Vorschlag wird geprüft (Datum, Art, Dauer, Events, Verletzungspausen) und erst nach Klick auf

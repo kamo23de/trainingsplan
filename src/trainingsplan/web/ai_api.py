@@ -132,8 +132,13 @@ def _context(db: Session, scope: str, ref: int | None) -> dict:
 
 @router.get("/ai/context")
 def preview_context(db: DbSession, scope: str, ref: int | None = None) -> dict:
-    """Zeigt, was an die KI geschickt wird."""
-    return {"scope": scope, "context": _context(db, scope, ref)}
+    """Zeigt, was an die KI geschickt wird – inklusive Anweisung, damit sich alles
+    auch in einen anderen KI-Client kopieren lässt."""
+    return {
+        "scope": scope,
+        "context": _context(db, scope, ref),
+        "instructions": assistant.system_prompt(scope),
+    }
 
 
 @router.post("/ai/chat")

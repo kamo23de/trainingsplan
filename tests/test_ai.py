@@ -359,3 +359,12 @@ def test_activity_and_workout_context():
         r = c.get("/api/ai/context", params={"scope": "activity", "ref": act_id})
         assert r.status_code == 200
         assert c.get("/api/ai/context", params={"scope": "activity"}).status_code == 422
+
+
+def test_context_preview_includes_instructions():
+    init_db()
+    with get_sessionmaker()() as db:
+        _seed(db)
+    with TestClient(app) as c:
+        d = c.get("/api/ai/context", params={"scope": "planning"}).json()
+    assert "plan-changes" in d["instructions"] and d["context"]["events"]
