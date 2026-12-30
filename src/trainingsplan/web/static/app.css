@@ -141,7 +141,11 @@ dialog#activity-dialog::backdrop { background: rgb(0 0 0 / .4); }
 .act-streams { grid-row: span 2; }
 .chart.xs { height: 120px; }
 .chart.zones { height: 200px; }
-#act-map svg { width: 100%; height: auto; max-height: 320px; display: block; }
+#act-map:not(.act-map-osm) svg { width: 100%; height: auto; max-height: 320px; display: block; }
+#act-map.act-map-osm { height: 340px; border-radius: .5rem; overflow: hidden; border: 1px solid var(--border); background: var(--grid); }
+#act-map .leaflet-control-attribution { font-size: .65rem; }
+#act-map .leaflet-tooltip { font-size: .75rem; }
+@media (prefers-color-scheme: dark) { #act-map .leaflet-tile-pane { filter: brightness(.85) contrast(1.05); } }
 .legend-inline { display: flex; gap: 1rem; font-size: .8rem; color: var(--text-secondary); margin: .4rem 0 .3rem; }
 .legend-inline i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; }
 @media (max-width: 900px) { .act-grid { grid-template-columns: 1fr; } .act-streams { grid-row: auto; } }
