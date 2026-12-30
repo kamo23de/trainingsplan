@@ -131,7 +131,8 @@ window.TP_INFO = {
       <p><b>Filter:</b> In Dauer (Stunden, z. B. 4 oder 4,5), Strecke (km), Höhenmeter und NP (W)
       zeigt ein Wert nur Einheiten, die mindestens so groß sind. Einheiten ohne Wert in einer
       gefilterten Spalte (z. B. ohne Leistungsmesser) fallen dann heraus. Bei Art wählst du die
-      Sportarten per Häkchen; Rad schließt eBike ein. Die Filter bleiben gespeichert.</p>
+      Sportarten per Häkchen; Rad schließt eBike ein. Im Feld unter <b>Name</b> zeigt ein Text nur
+      Aktivitäten, deren Name ihn enthält (Groß-/Kleinschreibung egal). Die Filter bleiben gespeichert.</p>
       <p><b>NP (Normalized Power):</b> gewichtete Durchschnittsleistung, die Schwankungen
       berücksichtigt. Bei langen Fahrten liegt sie meist bei 60–75 % der FTP.</p>`,
   },
