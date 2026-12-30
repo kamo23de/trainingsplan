@@ -37,9 +37,10 @@ def store_gpx(db: Session, event: Event, data: bytes, name: str | None) -> dict:
     event.gpx_file = str(path.relative_to(settings.data_dir))
     event.gpx_name = (name or "track.gpx")[:255]
     event.gpx_stats = json.dumps(stats, separators=(",", ":"))
-    event.distance_km = stats["distance_km"]
+    # Formularfelder: km auf eine Nachkommastelle, Höhenmeter ganzzahlig
+    event.distance_km = round(float(stats["distance_km"]), 1)
     if stats.get("has_elevation"):
-        event.elevation_m = stats["elevation_m"]
+        event.elevation_m = float(round(stats["elevation_m"]))
     db.commit()
     return stats
 

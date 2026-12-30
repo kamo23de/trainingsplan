@@ -186,8 +186,8 @@
       return null;
     }
     // Distanz und Höhenmeter aus dem Track ins Formular übernehmen
-    eventForm.elements.distance_km.value = d.event.distance_km ?? "";
-    eventForm.elements.elevation_m.value = d.event.elevation_m ?? "";
+    eventForm.elements.distance_km.value = d.event.distance_km != null ? Math.round(d.event.distance_km * 10) / 10 : "";
+    eventForm.elements.elevation_m.value = d.event.elevation_m != null ? Math.round(d.event.elevation_m) : "";
     showGpxState(d.event);
     renderEventDetails(d);
     reload();
