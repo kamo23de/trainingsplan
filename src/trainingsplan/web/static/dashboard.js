@@ -228,7 +228,7 @@
   ];
   const COLUMNS = [
     { key: "date", label: "Datum" },
-    { key: "name", label: "Name" },
+    { key: "name", label: "Name", filter: "text" },
     { key: "category", label: "Art", filter: "art" },
     { key: "hours", label: "Dauer", num: true, filter: "min", unit: "h", hint: "z. B. 4 oder 4:30" },
     { key: "km", label: "km", num: true, filter: "min", unit: "km" },
@@ -279,6 +279,10 @@
         ${ART_GROUPS.map(([g]) => `<label><input type="checkbox" data-art="${g}" ${act.filter.art.includes(g) ? "checked" : ""}> ${g}</label>`).join("")}
         <button type="button" class="link-btn" data-art-all>Alle</button></div></details>`;
     }
+    if (c.filter === "text") {
+      return `<input class="text-filter" type="search" data-text="${c.key}" value="${esc(act.filter[c.key] ?? "")}"
+        placeholder="enthält …" aria-label="Name enthält" title="Nur Aktivitäten, deren Name diesen Text enthält (Groß-/Kleinschreibung egal)">`;
+    }
     if (c.filter === "min") {
       return `<input class="min-filter" type="text" inputmode="decimal" data-min="${c.key}"
         value="${esc(act.filter[c.key] ?? "")}" placeholder="≥ ${c.unit}" aria-label="${c.label} mindestens (${c.unit})"
@@ -314,8 +318,11 @@
     const cats = new Set(ART_GROUPS.filter(([g]) => act.filter.art.includes(g)).flatMap(([, c]) => c));
     const mins = COLUMNS.filter((c) => c.filter === "min")
       .map((c) => [c.key, parseMin(act.filter[c.key], c.key)]).filter(([, v]) => v != null);
+    const texts = COLUMNS.filter((c) => c.filter === "text")
+      .map((c) => [c.key, String(act.filter[c.key] ?? "").trim().toLocaleLowerCase("de")]).filter(([, v]) => v);
     const rows = act.rows.filter((r) => cats.has(r.category)
-      && mins.every(([k, v]) => r[k] != null && r[k] >= v));
+      && mins.every(([k, v]) => r[k] != null && r[k] >= v)
+      && texts.every(([k, v]) => String(r[k] ?? "").toLocaleLowerCase("de").includes(v)));
     const { key, dir } = act.sort;
     const sign = dir === "asc" ? 1 : -1;
     const value = (r) => key === "plan_score" && r.plan_confirm ? null : r[key];
@@ -385,6 +392,12 @@
     saveAct(); renderActivityBody();
   });
   actTable.addEventListener("input", (e) => {
+    if (e.target.matches("[data-text]")) {
+      const v = e.target.value;
+      if (v.trim()) act.filter[e.target.dataset.text] = v; else delete act.filter[e.target.dataset.text];
+      saveAct(); renderActivityBody();
+      return;
+    }
     if (!e.target.matches("[data-min]")) return;
     const v = e.target.value.trim();
     if (v) act.filter[e.target.dataset.min] = v; else delete act.filter[e.target.dataset.min];

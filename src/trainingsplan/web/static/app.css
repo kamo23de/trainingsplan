@@ -571,7 +571,9 @@ th[aria-sort="ascending"] .sort-btn, th[aria-sort="descending"] .sort-btn { colo
 .sort-arrow { font-size: .65rem; min-width: .6rem; }
 .min-filter { width: 4.6rem; padding: .2rem .35rem; font: inherit; font-size: .8rem; text-align: right; border: 1px solid var(--border);
   border-radius: .35rem; background: var(--surface-1); color: var(--text-primary); }
-.min-filter:not(:placeholder-shown) { border-color: var(--series-1); }
+.min-filter:not(:placeholder-shown), .text-filter:not(:placeholder-shown) { border-color: var(--series-1); }
+.text-filter { width: 11rem; padding: .2rem .4rem; font: inherit; font-size: .8rem; border: 1px solid var(--border);
+  border-radius: .35rem; background: var(--surface-1); color: var(--text-primary); }
 .min-filter.invalid { border-color: var(--status-bad, #d03b3b); }
 .art-filter { position: relative; font-weight: 400; }
 .art-filter summary { cursor: pointer; list-style: none; font-size: .8rem; padding: .2rem .45rem; border: 1px solid var(--border);

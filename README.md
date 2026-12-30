@@ -163,7 +163,7 @@ geänderte Events oder Verfügbarkeiten wirken sich daher sofort aus.
 - Wochenumfang in Stunden, getrennt nach Rad, eBike und Sonstigem
 - Raddistanz im Jahresvergleich (kumuliert)
 - FTP-Verlauf laut Gerät und manuell erfasst
-- Alle Aktivitäten des Zeitraums in einer scrollbaren Tabelle: Klick auf den Spaltennamen sortiert (abwechselnd auf-/absteigend), Filter im Spaltenkopf für Art (Rad inkl. eBike, Kraft, Rudern, Laufen, Sonstiges) sowie Mindestwerte für Dauer, Strecke, Höhenmeter und NP; Sortierung und Filter bleiben gespeichert
+- Alle Aktivitäten des Zeitraums in einer scrollbaren Tabelle: Klick auf den Spaltennamen sortiert (abwechselnd auf-/absteigend), Filter im Spaltenkopf für Name (enthält Text), Art (Rad inkl. eBike, Kraft, Rudern, Laufen, Sonstiges) sowie Mindestwerte für Dauer, Strecke, Höhenmeter und NP; Sortierung und Filter bleiben gespeichert
 
 Zum Ausprobieren ohne echte Daten gibt es Demo-Daten in einem eigenen Ordner:
 
